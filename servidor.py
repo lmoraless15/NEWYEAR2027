@@ -13,7 +13,7 @@ from urllib.parse import unquote, urlsplit
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 PUERTO = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
-TIPOS = {".html": "text/html; charset=utf-8", ".mp4": "video/mp4", ".jpg": "image/jpeg", ".png": "image/png"}
+TIPOS = {".html": "text/html; charset=utf-8", ".mp4": "video/mp4", ".jpg": "image/jpeg", ".png": "image/png", ".webmanifest": "application/manifest+json"}
 
 
 class Servidor(BaseHTTPRequestHandler):
@@ -30,7 +30,7 @@ class Servidor(BaseHTTPRequestHandler):
         if ruta == "/":
             ruta = "/evento.html"
         ext = os.path.splitext(ruta)[1].lower()
-        permitido = ruta == "/evento.html" or re.fullmatch(r"/media/[\w-]+\.\w+", ruta)
+        permitido = ruta in ("/evento.html", "/evento.webmanifest") or re.fullmatch(r"/media/[\w-]+\.\w+", ruta)
         archivo = os.path.join(BASE, *ruta.strip("/").split("/"))
         if not permitido or ext not in TIPOS or not os.path.isfile(archivo):
             self.send_response(404)

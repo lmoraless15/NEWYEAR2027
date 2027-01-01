@@ -10,20 +10,28 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Evento fan">
 <meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="evento.webmanifest">
 <link rel="apple-touch-icon" href="media/icono.png">
 <link rel="icon" href="media/icono.png">
 <style>
   :root { --franja: max(24px, env(safe-area-inset-bottom)); }
+  :root.app-ios { --franja: max(34px, env(safe-area-inset-bottom)); }
   * { box-sizing: border-box; margin: 0; }
   html, body {
-    height: 100%; overflow: hidden; overscroll-behavior: none; background: #fff;
+    height: 100%; overflow: hidden; overscroll-behavior: none;
     font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
   }
+  /* Si iOS deja pantalla libre bajo la página, continúa el color de la franja del aviso. */
+  html { background: #0a1005; }
+  html.carga { background: #f3f3f3; }
+  html.menu { background: #fff; }
+  /* Mide el alto visible real: en iOS innerHeight llega tarde cuando se ocultan las barras. */
+  #sonda { padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); position: fixed; top: 0; left: 0; width: 0; height: 100%; height: 100dvh; visibility: hidden; pointer-events: none; }
   #vista { position: fixed; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; touch-action: none; }
 
-  #marco { position: absolute; top: 0; left: 0; right: 0; bottom: var(--franja); overflow: hidden; }
+  #marco { position: absolute; top: 0; left: 0; right: 0; bottom: var(--franja); overflow: hidden; background: #fff; }
 
   /* Relleno fuera del video (solo visible si se reduce el zoom o en pantallas anchas). */
   #fondo {
@@ -46,8 +54,8 @@
   #escena .visible { z-index: 3; }
   /* El clip saliente queda justo debajo del entrante hasta que este ya se compuso. */
   #escena .previo { z-index: 2; }
-  /* La pantalla de inicio está encima de los videos en espera: fuera de uso no se dibuja. */
-  #inicio:not(.visible, .previo) { visibility: hidden; }
+  /* Las pantallas fijas están encima de los videos en espera: fuera de uso no se dibujan. */
+  .fija:not(.visible, .previo) { visibility: hidden; }
   #escena video::-webkit-media-controls { display: none !important; }
 
   /* Zonas táctiles transparentes, en % del video para que acompañen al zoom. */
@@ -308,19 +316,24 @@
 </style>
 </head>
 <body>
+<div id="sonda" aria-hidden="true"></div>
 <div id="vista">
   <div id="marco">
   <div id="fondo"></div>
 
   <div id="escena">
-    <video id="intro"  src="media/intro-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="bucleA" src="media/bucle-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="bucleB" src="media/bucle-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="notificaciones" src="media/notificaciones-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="avatarA" src="media/avatar-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="avatarB" src="media/avatar-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="final" src="media/giro-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <img id="inicio" class="visible" src="media/inicio-limpio.jpg" alt="Pantalla de inicio de un iPhone con el icono de Roblox" draggable="false">
+    <video id="intro" data-src="media/intro-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="bucleA" data-src="media/bucle-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="bucleB" data-src="media/bucle-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="notificaciones" data-src="media/paso-avisos.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="entrar" data-src="media/paso-entrar-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="desplazar" data-src="media/paso-desplazar-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="equipar" data-src="media/paso-equipar-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="pagar" data-src="media/paso-pagar.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="final" data-src="media/giro-limpio.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <img id="inicio" class="fija visible" src="media/inicio-limpio.jpg" alt="Pantalla de inicio de un iPhone con el icono de Roblox" draggable="false">
+    <img id="fija-lista" class="fija" src="media/fija-lista.jpg" alt="" draggable="false">
+    <img id="fija-equipado" class="fija" src="media/fija-equipado.jpg" alt="" draggable="false">
     <img id="campana" src="media/campana.png" alt="" draggable="false">
     <svg id="indicador" viewBox="0 0 46 46" aria-hidden="true">
       <circle cx="23" cy="23" r="23" fill="#2d53ff"/>
@@ -389,6 +402,7 @@
 
   <section id="panel" aria-label="Ajustes de pantalla" hidden>
     <p>También puedes usar dos dedos sobre el video.</p>
+    <p id="medidas"></p>
     <label>Zoom <input id="a-zoom" type="range" step="0.005"><output id="o-zoom"></output></label>
     <label>Horizontal <input id="a-x" type="range" min="0" max="1" step="0.005"><output id="o-x"></output></label>
     <label>Vertical <input id="a-y" type="range" min="0" max="1" step="0.005"><output id="o-y"></output></label>
@@ -409,9 +423,8 @@
   const CAMPANA_VISIBLE = 2.445;        // un cuadro antes del menú, para que el contador grabado no asome
   const MENU_LISTO = 2.5;               // segundo en que aparece el menú principal
   const FIN_INTRO = 11.65;              // el bucle continúa exactamente en este cuadro
-  const ABRE_NOTIFICACIONES = 2.64;     // segundo del clip 2 en que se abren las notificaciones
   const DURACION_TARJETA = 340;         // ms de la salida de la notificación
-  const LISTA_FIJA = 4.2;               // segundo del clip 2 en que la lista grabada terminó de cargar
+  const LISTA_FIJA = 1.56;              // segundo en que la lista grabada terminó de cargar
   const RECOMPENSA = 1500, PRECIO = 642; // saldo virtual: solo existe en esta página
   const DESCUENTO = 600;                // ms que tarda en bajar el saldo al comprar
   const CARTEL = 2350;                  // ms: 150 de entrada + 2000 visible + 200 de salida (igual que en el CSS)
@@ -421,32 +434,29 @@
     .714, .728, .759, .797, .803, .844, .864, .889, .916, .929, .951, .962, .972, .987, .998, 1];
   const FRENTE = 9;                     // cuadro en que empieza, de frente
   const segundoGiro = i => (i + 0.5) / 60;
-  // Tramos del clip 3 (segundos). Se reproduce de "de" a "hasta" y queda fijo ahí;
-  // los controles responden desde "listo". "luego" es el tramo que se deja preparado.
-  const TRAMOS = {
-    entrar:    { de: 1.80,  listo: 2.6,   hasta: 6.35, estado: 'marketplace', zonas: ['zona-lista', 'zona-inicio'], luego: 'desplazar' },
-    desplazar: { de: 6.525, listo: 7.9,   hasta: 8.27, estado: 'lista', zonas: ['zona-conjunto'], luego: 'equipar' },
-    equipar:   { de: 8.345, listo: 9.0,   hasta: 9.80, estado: 'equipado', zonas: ['zona-pagar', 'zona-quitar'], foco: [2560, 2750], luego: 'pagar' },
-    pagar:     { de: 13.245, listo: 14.12, hasta: 14.5, estado: 'checkout', zonas: ['zona-comprar', 'zona-volver'], foco: [2120, 2560], pago: true, luego: 'equipado' },
-    // Regresos: mismos cuadros finales, sin repetir la acción.
-    lista:     { de: 8.20,  listo: 8.20,  hasta: 8.27, estado: 'lista', zonas: ['zona-conjunto'], luego: 'equipar' },
-    equipado:  { de: 9.72,  listo: 9.72,  hasta: 9.80, estado: 'equipado', zonas: ['zona-pagar', 'zona-quitar'], foco: [2560, 2750], luego: 'pagar' }
-  };
   const ADELANTO = 0.05;                // margen para arrancar el siguiente video sin pausa
   const ZOOM_MAX = 3;
-  const CLAVE = 'evento-fan.ajustes.v1';
+  const CLAVE = 'evento-fan.ajustes.v2';
 
   const $ = id => document.getElementById(id);
   const vista = $('vista'), escena = $('escena'), panel = $('panel');
   const intro = $('intro'), bucles = [$('bucleA'), $('bucleB')];
   const notificaciones = $('notificaciones'), capa = $('capa-notificaciones');
-  const avatares = [$('avatarA'), $('avatarB')], final = $('final');
-  const videos = [intro, ...bucles, notificaciones, ...avatares, final];
+  const final = $('final');
+  // Pasos del avatar: segundo desde el que responde la pantalla de destino y zona a la vista.
+  const PASOS = new Map([
+    [$('entrar'),    { estado: 'marketplace', listo: 0.8 }],
+    [$('desplazar'), { estado: 'lista',       listo: 1.375 }],
+    [$('equipar'),   { estado: 'equipado',    listo: 0.655, foco: [2560, 2750] }],
+    [$('pagar'),     { estado: 'checkout',    listo: 0.875, foco: [2120, 2560], pago: true }]
+  ]);
+  const videos = [intro, ...bucles, notificaciones, ...PASOS.keys(), final];
 
   /* ------------------------------------------------------------------
      Recorrido (Evento.estado):
-       inicio → abriendo → menu → notificaciones → regalo → recompensa → menu
-       menu → marketplace → lista → equipado → checkout → comprando → final
+       inicio → menu → notificaciones → regalo → recompensa → menu
+       menu → marketplace → lista → equipado → checkout → final
+     La tabla ESTADOS define qué control existe en cada pantalla y a dónde lleva.
      Saldo virtual: Evento.saldo. El regalo acredita 1500 y la compra simulada
      descuenta 642, una sola vez cada uno (Evento.reclamada, Evento.comprado).
      Todo ocurre en esta página: no hay red ni pagos. "Volver al inicio" lo reinicia.
@@ -462,43 +472,78 @@
     pausar, reanudar, reiniciar
   };
 
-  /* ---------- Reproducción ---------- */
+  /* ---------- Clips ----------
+     Cada acción tiene su propio archivo, que termina en el cuadro donde la pantalla debe
+     quedar quieta: no hay nada más que reproducir. Se descargan en orden y en segundo
+     plano; si se toca antes de que terminen, el clip se lee directo del servidor. */
   const raiz = document.documentElement.classList;
   if (/Windows/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent)) raiz.add('una-composicion');
-  let activo = null;        // video en pantalla
+  const locales = new Map();            // dirección → copia ya descargada
+  let descarga = null;                  // { url, control } en curso
+
+  function asegurar(v) {
+    if (v.getAttribute('src')) return;
+    const url = v.dataset.src;
+    // Lo que se tocó se lleva toda la conexión: la descarga en curso se retoma después.
+    if (!locales.has(url) && descarga) descarga.control.abort();
+    v.preload = 'auto';
+    v.src = locales.get(url) || url;
+  }
+
+  // De a uno y nunca durante una transición: preparar varios a la vez frena al que se ve.
+  const listo = v => new Promise(s => {
+    if (v.readyState > 2) return s();
+    for (const e of ['canplay', 'error']) v.addEventListener(e, s, { once: true });
+    setTimeout(s, 3000);
+  });
+  const sinTransicion = async () => { while (transicion) await new Promise(s => setTimeout(s, 100)); };
+
+  (async () => {
+    await 0;
+    // Primero lo que puede tocarse antes.
+    const orden = [intro, notificaciones, $('entrar'), bucles[0], ...videos];
+    const cola = [...new Set(orden.map(v => v.dataset.src))], intentos = new Map();
+    while (cola.length) {
+      await sinTransicion();
+      const url = cola.shift(), suyos = videos.filter(v => v.dataset.src === url);
+      if (suyos.every(v => v.getAttribute('src'))) continue;
+      const control = new AbortController();
+      descarga = { url, control };
+      try {
+        const r = await fetch(url, { signal: control.signal });
+        if (!r.ok) throw 0;
+        locales.set(url, URL.createObjectURL(new Blob([await r.blob()], { type: 'video/mp4' })));
+      } catch {}
+      descarga = null;
+      if (!locales.has(url)) {
+        if (control.signal.aborted) { cola.unshift(url); continue; }
+        intentos.set(url, (intentos.get(url) || 0) + 1);
+        if (intentos.get(url) < 3) { cola.push(url); await new Promise(s => setTimeout(s, 1000)); continue; }
+      }
+      for (const v of suyos) {
+        await sinTransicion();
+        asegurar(v);
+        await listo(v);
+      }
+    }
+  })();
+
+  /* ---------- Reproducción ---------- */
+  let activo = null;        // video o imagen en pantalla
   let entrante = null;      // video que está por reemplazarlo
   let pausado = false;      // pausa pedida desde fuera
   let relevo = 0;           // invalida relevos y seguimientos anteriores
 
   const intentarPlay = v => { const p = v.play(); if (p) p.catch(() => {}); };
-  const tramos = new Map(avatares.map((v, i) => [v, TRAMOS[i ? 'desplazar' : 'entrar']]));   // tramo de cada copia
-  const comienzo = v => v === notificaciones ? ABRE_NOTIFICACIONES : v === final ? segundoGiro(FRENTE) : tramos.has(v) ? tramos.get(v).de : 0;
-
-  // Deja el video detenido en su primer cuadro útil.
-  function preparar(v) {
+  const inicioDe = v => v === final ? segundoGiro(FRENTE) : 0;
+  function rebobinar(v) {
     v.pause();
-    if (Math.abs(v.currentTime - comienzo(v)) > 0.001) v.currentTime = comienzo(v);
+    if (v.readyState && Math.abs(v.currentTime - inicioDe(v)) > 0.001) v.currentTime = inicioDe(v);
   }
 
-  // Imágenes de la tarjeta y del regalo, descargadas y decodificadas desde el principio.
+  // Imágenes descargadas y decodificadas desde el principio.
   let tarjetaLista = false;
-  Promise.allSettled([...document.querySelectorAll('#capa-notificaciones img, #regalo img, #cartel')].map(i => i.decode())).then(() => { tarjetaLista = true; });
-
-  // Avisa cuando el video ya presentó en pantalla un cuadro útil.
-  function alPresentar(v, r, fn) {
-    const ver = (_, info) => {
-      if (r !== relevo) return;
-      const tiempo = info ? info.mediaTime : v.currentTime;
-      if (tiempo < comienzo(v) - (tramos.has(v) ? 0.01 : 0.02)) return esperar();
-      if (tramos.has(v) && tiempo > tramos.get(v).hasta + 0.1) return esperar();   // cuadro de un tramo anterior
-      if (v === notificaciones && !tarjetaLista) return esperar();
-      fn();
-    };
-    const esperar = () => v.requestVideoFrameCallback
-      ? v.requestVideoFrameCallback(ver)
-      : v.addEventListener('timeupdate', ver, { once: true });
-    esperar();
-  }
+  Promise.allSettled([...document.querySelectorAll('#capa-notificaciones img, #regalo img, #cartel, .fija')].map(i => i.decode())).then(() => { tarjetaLista = true; });
 
   function mostrar(v) {
     const antes = escena.querySelector('.visible');
@@ -507,7 +552,7 @@
     v.classList.add('visible');
   }
 
-  // Cambia de video y recién después rebobina los demás: si el saliente saltara a su
+  // Cambia de pantalla y recién después rebobina los demás: si el saliente saltara a su
   // inicio en el mismo instante, podría verse ese cuadro antes que el entrante.
   let limpieza = 0;
   function poner(v) {
@@ -518,113 +563,193 @@
     clearTimeout(limpieza);
     limpieza = setTimeout(() => {
       escena.querySelectorAll('.previo').forEach(e => e.classList.remove('previo'));
-      videos.forEach(o => { if (o !== activo && o !== entrante) preparar(o); });
+      videos.forEach(o => { if (o !== activo && o !== entrante) rebobinar(o); });
     }, 200);
   }
 
-  // El video saliente sigue a la vista hasta que el entrante ya se ve.
+  // Reproduce un clip desde su primer cuadro. Lo anterior sigue a la vista hasta que el
+  // entrante ya se ve; un cuadro de una reproducción anterior no cuenta.
   function relevar(v, alVerse) {
-    const r = ++relevo;
+    const r = ++relevo, desde = performance.now();
     entrante = v;
-    alPresentar(v, r, () => {
+    asegurar(v);
+    if (v.currentTime > 0.05) v.currentTime = 0;
+    const entrar = () => {
+      if (r !== relevo || entrante !== v || (v === notificaciones && !tarjetaLista)) return false;
       poner(v);
       if (alVerse) alVerse();
-      vigilar(v, r);
-    });
+      if (v.requestVideoFrameCallback) {
+        const paso = (_, info) => { if (r === relevo) { revisar(v, info.mediaTime); v.requestVideoFrameCallback(paso); } };
+        v.requestVideoFrameCallback(paso);
+      }
+      return true;
+    };
+    if (v.requestVideoFrameCallback) {
+      const ver = (_, info) => { if (r === relevo && entrante === v && !(info.mediaTime < 0.6 && entrar())) v.requestVideoFrameCallback(ver); };
+      v.requestVideoFrameCallback(ver);
+    }
+    // Respaldo por si el navegador no avisa de los cuadros de un video tapado.
+    const respaldo = setInterval(() => {
+      if (r !== relevo || entrante !== v) return clearInterval(respaldo);
+      if (v.error && v.src !== new URL(v.dataset.src, location.href).href) { v.src = v.dataset.src; intentarPlay(v); return; }
+      if (performance.now() - desde > 500 && v.readyState > 1 && !v.seeking && v.currentTime > 0) entrar();
+    }, 100);
     intentarPlay(v);
   }
 
-  // Igual, para un video que no se reproduce: entra detenido en su cuadro ya preparado.
+  // Para el clip que no se reproduce: entra detenido en su cuadro ya preparado.
   function relevarFijo(v, alVerse) {
     const r = ++relevo;
     entrante = v;
+    asegurar(v);
+    if (v.readyState < 2) { const p = v.play(); if (p) p.then(() => rebobinar(v)).catch(() => {}); }
+    else rebobinar(v);
     const ver = () => {
       if (r !== relevo) return;
-      if (v.readyState < 2 || v.seeking) return requestAnimationFrame(ver);
+      if (v.readyState < 2 || v.seeking || !v.paused || Math.abs(v.currentTime - inicioDe(v)) > 0.01) return requestAnimationFrame(ver);
       poner(v);
       alVerse();
     };
     ver();
   }
 
-  const siguiente = v => v === bucles[0] ? bucles[1] : bucles[0];
-  const fin = v => v === intro ? FIN_INTRO : tramos.has(v) ? tramos.get(v).hasta : v.duration;
-
-  function revisar(v, tiempo) {
-    if (v !== activo || v === final) return;
-    if (tramos.has(v)) return revisarAvatar(v, tiempo);
-    if (v === notificaciones) {
-      // Se detiene en el último cuadro, que queda como pantalla fija.
-      if (tiempo >= fin(v) - ADELANTO) v.pause();
-      if (tiempo >= LISTA_FIJA) retirarCapa();
-      return;
-    }
-    if (v === intro) {
-      if (tiempo >= CARGA_VISIBLE) raiz.add('carga');
-      if (tiempo >= CAMPANA_VISIBLE && Evento.estado === 'abriendo') raiz.add('con-campana');
-      if (tiempo >= MENU_LISTO && Evento.estado === 'abriendo') {
-        Evento.estado = 'menu';
-        raiz.add('menu');
-        activarMenu();
-      }
-    }
-    if (!entrante && tiempo >= fin(v) - ADELANTO) relevar(siguiente(v));
+  // iOS exige un toque para autorizar un video: se aprovecha el actual.
+  function cebar(...lista) {
+    lista.forEach(v => {
+      if (!v.getAttribute('src')) return;
+      const p = v.play();
+      if (p) p.then(() => { if (v !== activo && v !== entrante) rebobinar(v); }).catch(() => {});
+    });
   }
 
-  function vigilar(v, r) {
-    if (!v.requestVideoFrameCallback) return;
-    const paso = (_, info) => {
-      if (r !== relevo) return;
-      revisar(v, info.mediaTime);
-      if (r === relevo) v.requestVideoFrameCallback(paso);
-    };
-    v.requestVideoFrameCallback(paso);
+  const siguiente = v => v === bucles[0] ? bucles[1] : bucles[0];
+  const enBucle = v => v === intro || bucles.includes(v);
+
+  // Solo decora la pantalla actual o termina la transición que pidió un toque.
+  function revisar(v, tiempo) {
+    if (v !== activo) return;
+    if (v === notificaciones && tiempo >= LISTA_FIJA) retirarCapa();
+    if (v === intro) {
+      if (tiempo >= CARGA_VISIBLE) raiz.add('carga');
+      if (tiempo >= CAMPANA_VISIBLE && transicion && transicion.desde === 'inicio') raiz.add('con-campana');
+      if (tiempo >= MENU_LISTO) { raiz.add('menu'); llegar('menu', 'inicio'); }
+    }
+    if (PASOS.has(v) && tiempo >= PASOS.get(v).listo) llegar(PASOS.get(v).estado);
+    if (enBucle(v) && !entrante && tiempo >= (v === intro ? FIN_INTRO : v.duration) - ADELANTO) relevar(siguiente(v));
   }
 
   videos.forEach(v => {
     v.muted = true;
     v.addEventListener('timeupdate', () => revisar(v, v.currentTime));
     v.addEventListener('ended', () => {
-      if (v === activo && v !== notificaciones && v !== final && !tramos.has(v) && !entrante) relevar(siguiente(v));
+      revisar(v, v.currentTime);
+      if (v === activo && enBucle(v) && !entrante) relevar(siguiente(v));
     });
   });
-  // Si un video falla al abrir, se avisa y el icono vuelve a quedar disponible.
-  intro.addEventListener('error', () => {
-    if (Evento.estado !== 'abriendo') return;
-    reiniciar();
-    $('fallo').hidden = false;
-  });
-  for (const v of [notificaciones, ...avatares, final]) {
-    const colocar = () => { if (Evento.estado === 'inicio') preparar(v); };
-    if (v.readyState) colocar();
-    else v.addEventListener('loadedmetadata', colocar, { once: true });
+  final.addEventListener('loadedmetadata', () => rebobinar(final));
+
+  /* ---------- Máquina de estados ----------
+     Única puerta de navegación: en cada pantalla solo existen los controles de su fila.
+     Un toque abre una transición y esta termina en el destino indicado. Ningún
+     temporizador, video ni evento de carga puede abrir una. */
+  const ESTADOS = {
+    inicio:         { 'zona-icono':    ['menu', abrir] },
+    menu:           { 'zona-campana':  ['notificaciones', abrirNotificaciones],
+                      'zona-avatar':   ['marketplace', () => { emitir('avatar'); reproducirPaso($('entrar')); }] },
+    notificaciones: { 'ver':           ['regalo', verRegalo],
+                      'descartar':     ['notificaciones', descartar],
+                      'zona-volver':   ['menu', volverAlMenu] },
+    regalo:         { 'regalo':        ['recompensa', abrirRegalo] },
+    recompensa:     { 'continuar':     ['menu', continuar] },
+    marketplace:    { 'zona-lista':    ['lista', () => reproducirPaso($('desplazar'))],
+                      'zona-inicio':   ['menu', volverAlMenu] },
+    lista:          { 'zona-conjunto': ['equipado', () => reproducirPaso($('equipar'))] },
+    equipado:       { 'zona-pagar':    ['checkout', () => { cebar(final); reproducirPaso($('pagar')); }],
+                      'zona-quitar':   ['lista', () => mostrarFija($('fija-lista'), 'lista', $('desplazar'))] },
+    checkout:       { 'zona-comprar':  ['final', comprar],
+                      'zona-volver':   ['equipado', () => mostrarFija($('fija-equipado'), 'equipado', $('equipar'))] },
+    final:          {}
+  };
+  const CONTROLES = [...new Set(Object.values(ESTADOS).flatMap(e => Object.keys(e)))];
+  const MARGEN_TOQUE = 200;             // ms: nadie reacciona antes a una pantalla nueva
+  const RAFAGA = 500;                   // ms: toques seguidos cuentan como una misma insistencia
+  let transicion = null, llegada = 0, toque = 0, rafaga = 0, limite = 0;
+
+  function zonas() {
+    for (const id of CONTROLES) if (id.startsWith('zona-')) $(id).disabled = !!transicion || !(id in ESTADOS[Evento.estado]);
   }
 
-  function abrir() {
-    if (Evento.estado !== 'inicio') return;
-    $('fallo').hidden = true;
-    videos.forEach(v => { if (v.error) v.load(); });   // reintenta si antes falló la carga
-    Evento.estado = 'abriendo';
-    $('zona-icono').disabled = true;
-    raiz.add('iniciado');
-    relevar(intro);
-    // iOS solo carga y autoriza videos dentro de un toque: se preparan los demás.
-    [...bucles, notificaciones, ...avatares, final].forEach(v => {
-      const p = v.play();
-      if (p) p.then(() => { if (v !== activo && v !== entrante) preparar(v); }).catch(() => {});
+  function tocar(id, ev) {
+    const accion = ESTADOS[Evento.estado][id];
+    if (!accion || transicion) return;
+    // Insistir mientras carga no debe actuar sobre la pantalla que aparece después.
+    if (ev && ev.detail && rafaga < llegada + MARGEN_TOQUE) return;
+    transicion = { desde: Evento.estado, a: accion[0] };
+    if (accion[1]() === false) { transicion = null; return; }
+    zonas();
+    // Si el clip no carga, se queda en la pantalla actual y devuelve sus controles.
+    clearTimeout(limite);
+    if (transicion) limite = setTimeout(cancelar, 30000);
+  }
+
+  function llegar(estado, desde) {
+    if (!transicion || transicion.a !== estado || (desde && transicion.desde !== desde)) return;
+    clearTimeout(limite);
+    transicion = null;
+    Evento.estado = estado;
+    llegada = performance.now();
+    zonas();
+    emitir('estado');
+  }
+
+  function cancelar() {
+    if (!transicion || !entrante) return;
+    relevo++;
+    entrante.pause();
+    entrante = null;
+    if (transicion.desde === 'inicio') $('fallo').hidden = false;
+    if (transicion.desde === 'recompensa') evento.dataset.fase = 'premio';
+    transicion = null;
+    zonas();
+    if (enBucle(activo)) intentarPlay(activo);
+  }
+
+  window.addEventListener('pointerdown', () => {
+    const ahora = performance.now();
+    if (ahora - toque > RAFAGA) rafaga = ahora;
+    toque = ahora;
+  }, true);
+  // Con el dedo se responde al levantarlo: tras un deslizamiento el navegador puede no
+  // generar el click. Si además llega, no repite la acción.
+  CONTROLES.forEach(id => {
+    const control = $(id);
+    control.addEventListener('click', ev => {
+      if (transicion && entrante && entrante.paused) intentarPlay(entrante);
+      tocar(id, ev);
     });
+    control.addEventListener('touchend', ev => {
+      const d = ev.changedTouches[0], r = control.getBoundingClientRect();
+      if (huboGesto || ev.touches.length || d.clientX < r.left || d.clientX > r.right || d.clientY < r.top || d.clientY > r.bottom) return;
+      tocar(id, { detail: 1 });
+    }, { passive: true });
+  });
+  escena.addEventListener('wheel', ev => { if (ev.deltaY > 0) tocar('zona-lista'); }, { passive: true });
+
+  /* ---------- Inicio y notificaciones ---------- */
+  function abrir() {
+    $('fallo').hidden = true;
+    if (intro.error) intro.removeAttribute('src');   // reintenta si antes falló la carga
+    relevar(intro, () => raiz.add('iniciado'));
+    cebar(...bucles);
   }
 
   function abrirNotificaciones() {
-    if (Evento.estado !== 'menu') return;
-    Evento.estado = 'notificaciones';
-    zonas();
     raiz.add('tocada');     // el indicador desaparece al instante
-    document.dispatchEvent(new CustomEvent('campana'));
+    emitir('campana');
     if (typeof Evento.alTocarCampana === 'function') Evento.alTocarCampana({ pausar, reanudar });
     // La campanita limpia se retira junto con el menú, nunca antes.
     // La tarjeta entra en el mismo cuadro que la pantalla de notificaciones.
-    relevar(notificaciones, () => { raiz.remove('con-campana'); mostrarCapa(); zonas('zona-volver'); enfocar(170, 1000); });
+    relevar(notificaciones, () => { raiz.remove('con-campana'); mostrarCapa(); enfocar(170, 1000); llegar('notificaciones'); });
   }
 
   let cierre = 0;
@@ -640,13 +765,14 @@
   }
 
   function descartar() {
-    if (Evento.estado !== 'notificaciones' || !capa.classList.contains('abierta')) return;
+    if (!capa.classList.contains('abierta')) return false;
     capa.classList.remove('abierta');
     cierre = setTimeout(() => {
       cierre = 0;
-      if (notificaciones.currentTime >= LISTA_FIJA) retirarCapa();
+      if (notificaciones.ended || notificaciones.currentTime >= LISTA_FIJA) retirarCapa();
     }, DURACION_TARJETA);
-    document.dispatchEvent(new CustomEvent('descartada'));
+    emitir('descartada');
+    llegar('notificaciones');
   }
 
   // Tras descartar, la capa se retira cuando la lista ya volvió a su sitio y la
@@ -664,23 +790,21 @@
   const emitir = nombre => document.dispatchEvent(new CustomEvent(nombre));
 
   function verRegalo() {
-    if (Evento.estado !== 'notificaciones' || Evento.reclamada || !capa.classList.contains('abierta')) return;
-    Evento.estado = 'regalo';
-    zonas();
+    if (Evento.reclamada || !capa.classList.contains('abierta')) return false;
     notificaciones.pause();       // queda fija y desenfocada detrás
     evento.dataset.fase = 'regalo';
     evento.hidden = false;
     raiz.add('con-evento');
     emitir('abrir-regalo');
+    llegar('regalo');
   }
 
   function abrirRegalo() {
-    if (evento.dataset.fase !== 'regalo') return;
     evento.dataset.fase = 'abriendo';
     Evento.reclamada = true;
     espera = setTimeout(() => {
       evento.dataset.fase = 'premio';
-      Evento.estado = 'recompensa';
+      llegar('recompensa');
       Evento.saldo += RECOMPENSA;
       pintarSaldo(Evento.saldo);
       premioVisto = performance.now();
@@ -691,17 +815,16 @@
 
   function continuar() {
     // El margen evita que un toque repetido sobre el regalo cierre el premio.
-    if (evento.dataset.fase !== 'premio' || performance.now() - premioVisto < 400) return;
+    if (evento.dataset.fase !== 'premio' || performance.now() - premioVisto < 400) return false;
     evento.dataset.fase = 'esperando';
     relevar(bucles[0], () => {
       vestirMenu();
       enfocar(2570, 2780);        // deja a la vista el botón del avatar
       raiz.remove('con-evento');
       evento.dataset.fase = 'cerrando';
-      Evento.estado = 'menu';
       espera = setTimeout(() => {
         ocultarEvento();
-        activarMenu();
+        llegar('menu');
         emitir('continuar');
         if (typeof Evento.alContinuar === 'function') Evento.alContinuar({ pausar, reanudar });
       }, 260);
@@ -752,10 +875,6 @@
   }
 
   /* ---------- Menú, zonas y avatar ---------- */
-  const ZONAS = ['zona-campana', 'zona-volver', 'zona-avatar', 'zona-inicio', 'zona-lista', 'zona-conjunto', 'zona-pagar', 'zona-quitar', 'zona-comprar'];
-  function zonas(...activas) { ZONAS.forEach(id => { $(id).disabled = !activas.includes(id); }); }
-  function activarMenu() { zonas('zona-campana', 'zona-avatar'); }
-
   // Capas que acompañan al video del menú; se cambia en el mismo cuadro que el video.
   function vestirMenu() {
     capa.hidden = true;
@@ -765,52 +884,26 @@
   }
 
   function volverAlMenu() {
-    if (entrante) return;
-    zonas();
     clearTimeout(cierre); cierre = 0;
-    relevar(bucles[0], () => {
-      vestirMenu();
-      enfocar();
-      Evento.estado = 'menu';
-      activarMenu();
-    });
+    relevar(bucles[0], () => { vestirMenu(); enfocar(); llegar('menu'); });
   }
 
-  // Muestra un tramo del clip 3. La otra copia queda detenida en el siguiente.
-  function irA(nombre) {
-    if (entrante && tramos.has(entrante)) return;
-    const tramo = TRAMOS[nombre], libres = avatares.filter(v => v !== activo);
-    const v = libres.find(l => tramos.get(l) === tramo) || libres[0];
-    tramos.set(v, tramo);
-    preparar(v);
-    zonas();
-    tramo.visto = false;
-    relevar(v, () => {
-      raiz.remove('con-campana');
-      raiz.toggle('ver-avatar', !tramo.pago);
-      raiz.toggle('ver-pago', !!tramo.pago);
-      $('sin-saldo').hidden = true; $('saldo-pago').classList.remove('falta');
-      enfocar(...(tramo.foco || []));
-      const otro = avatares.find(o => o !== v);
-      tramos.set(otro, TRAMOS[tramo.luego]);   // poner() lo prepara enseguida
-    });
+  // Capas de las pantallas del avatar y de Checkout.
+  function vestirAvatar(paso) {
+    raiz.remove('con-campana');
+    raiz.toggle('ver-avatar', !paso.pago);
+    raiz.toggle('ver-pago', !!paso.pago);
+    $('sin-saldo').hidden = true; $('saldo-pago').classList.remove('falta');
+    enfocar(...(paso.foco || []));
   }
+  function reproducirPaso(v) { relevar(v, () => vestirAvatar(PASOS.get(v))); }
 
-  function revisarAvatar(v, tiempo) {
-    const tramo = tramos.get(v);
-    if (tiempo >= tramo.hasta) v.pause();
-    if (tiempo < tramo.listo - 0.01 || tramo.visto || entrante) return;
-    tramo.visto = true;
-    Evento.estado = tramo.estado;
-    zonas(...tramo.zonas);
-  }
-
-  function abrirAvatar() {
-    if (Evento.estado !== 'menu') return;
-    Evento.estado = 'avatar';
-    tramos.set(avatares[0], TRAMOS.entrar);
-    irA('entrar');
-    emitir('avatar');
+  // Regresos: el cuadro final de ese paso como imagen, sin repetir la acción.
+  function mostrarFija(imagen, estado, paso) {
+    relevo++;
+    poner(imagen);
+    vestirAvatar(PASOS.get(paso));
+    llegar(estado);
   }
 
   /* ---------- Saldo virtual y compra simulada ---------- */
@@ -819,25 +912,23 @@
   const pintarSaldo = n => document.querySelectorAll('.cifra').forEach(c => { c.textContent = Math.round(n).toLocaleString('en-US'); });
 
   function comprar() {
-    if (Evento.estado !== 'checkout' || Evento.comprado) return;
+    if (Evento.comprado) return false;
     if (Evento.saldo < PRECIO) {
       const fila = $('saldo-pago');
       fila.classList.remove('falta'); void fila.offsetWidth; fila.classList.add('falta');
       $('sin-saldo').hidden = false;
-      return;
+      return false;
     }
     // La compra se registra una sola vez aquí; lo que sigue es solo la escena.
     const antes = Evento.saldo;
-    Evento.estado = 'comprando';
     Evento.comprado = true;
     Evento.saldo -= PRECIO;
-    zonas();
     // Checkout se retira en el mismo cuadro en que aparece el clip final, ya precargado.
     relevarFijo(final, () => {
       raiz.remove('ver-pago');
       raiz.add('ver-avatar', 'ver-final');
       enfocar(170, 1150);
-      Evento.estado = 'final';
+      llegar('final');
       bajarSaldo(antes, Evento.saldo);
       mostrarCartel();
       emitir('compra');
@@ -896,29 +987,24 @@
   function pausar() { pausado = true; videos.forEach(v => v.pause()); }
   function reanudar() {
     pausado = false;
-    if (Evento.estado === 'final' || Evento.estado === 'regalo' || (Evento.estado === 'recompensa' && !entrante)) return;   // el fondo queda fijo
     const v = entrante || activo;
-    if (!v || (v === notificaciones && v === activo && v.currentTime >= fin(v) - ADELANTO)) return;
-    if (tramos.has(v) && v === activo && v.currentTime >= fin(v)) return;
+    // Solo continúa lo que estaba en movimiento: nunca abre una pantalla.
+    if (!videos.includes(v) || v === final || v.ended || (v === notificaciones && evento.dataset.fase)) return;
     intentarPlay(v);
   }
 
   function reiniciar() {
     relevo++;
-    activo = entrante = null; pausado = false;
-    clearTimeout(limpieza);
+    activo = entrante = transicion = null; pausado = false;
+    clearTimeout(limpieza); clearTimeout(limite);
     mostrar($('inicio'));
     escena.querySelectorAll('.previo').forEach(e => e.classList.remove('previo'));
-    tramos.set(avatares[0], TRAMOS.entrar);
-    tramos.set(avatares[1], TRAMOS.desplazar);
-    videos.forEach(preparar);
+    videos.forEach(rebobinar);
     raiz.remove('iniciado', 'carga', 'menu', 'con-campana', 'tocada', 'ver-avatar', 'ver-pago', 'ver-final');
     clearTimeout(cierre);
     cierre = 0;
     capa.hidden = true;
     capa.classList.remove('abierta');
-    $('zona-icono').disabled = false;
-    zonas();
     ocultarEvento();
     ocultarFinal();
     Evento.reclamada = Evento.comprado = false;
@@ -927,31 +1013,26 @@
     $('sin-saldo').hidden = true; $('saldo-pago').classList.remove('falta');
     enfocar();
     Evento.estado = 'inicio';
+    zonas();
   }
 
   // iOS pausa los videos al bloquear la pantalla o cambiar de app.
-  const volver = () => { if (!document.hidden && !pausado && Evento.estado !== 'inicio') reanudar(); };
+  const volver = () => { if (!document.hidden && !pausado) reanudar(); };
   document.addEventListener('visibilitychange', volver);
   window.addEventListener('pageshow', volver);
 
-  $('zona-icono').addEventListener('click', abrir);
-  $('zona-campana').addEventListener('click', abrirNotificaciones);
-  $('ver').addEventListener('click', verRegalo);
-  $('descartar').addEventListener('click', descartar);
-  $('regalo').addEventListener('click', abrirRegalo);
-  $('continuar').addEventListener('click', continuar);
-  $('zona-avatar').addEventListener('click', abrirAvatar);
-  $('zona-inicio').addEventListener('click', volverAlMenu);
-  $('zona-lista').addEventListener('click', () => irA('desplazar'));
-  $('zona-conjunto').addEventListener('click', () => irA('equipar'));
-  $('zona-pagar').addEventListener('click', () => irA('pagar'));
-  $('zona-quitar').addEventListener('click', () => irA('lista'));
-  $('zona-volver').addEventListener('click', () => Evento.estado === 'checkout' ? irA('equipado') : volverAlMenu());
-  $('zona-comprar').addEventListener('click', comprar);
-  escena.addEventListener('wheel', ev => { if (ev.deltaY > 0 && Evento.estado === 'marketplace') irA('desplazar'); }, { passive: true });
-
   /* ---------- Zoom y posición ---------- */
-  const instalada = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  // iOS 26 o posterior le informa a la app instalada un alto menor que el real, y no siempre
+  // se identifica con navigator.standalone: también la delatan los márgenes seguros.
+  const iPhone = /iPhone|iPod/.test(navigator.userAgent);
+  const margen = lado => parseFloat(getComputedStyle($('sonda'))['padding' + lado]) || 0;
+  let instalada = false, completa = false;
+  function reconocer() {
+    instalada = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)').matches
+      || /[?&]app\b/.test(location.search) || (iPhone && margen('Top') >= 20 && margen('Bottom') >= 20);
+    completa = iPhone && instalada && innerHeight > innerWidth;
+    raiz.toggle('app-ios', completa);
+  }
   let pantalla = 0, W = 0, H = 0, cubrir = 1, zoomMin = 1, ajuste, perfil;
 
   const limitar = (n, a, b) => Math.min(b, Math.max(a, n));
@@ -962,19 +1043,31 @@
 
   // x/y van de 0 a 1: 0 alinea arriba/izquierda y 1 abajo/derecha.
   // En teléfono se parte de arriba para que la campanita nunca quede recortada.
-  const inicial = () => ({ zoom: W / H > 0.75 ? zoomMin : 1, x: 0.5, y: 0 });
+  const inicial = () => ({ zoom: zoomMin, x: 0.5, y: 0 });
+
+  const MARGEN = 0.06;
+  const fijo = e => H - ALTO * e >= -MARGEN * H && W - ANCHO * e >= -1;   // no hay nada que mover
+
+  let medido = '';
+  const tamano = () => [innerWidth, innerHeight, $('sonda').offsetHeight].join();
+  // Vuelve a medir solo si el tamaño cambió, y nunca en medio de un gesto.
+  const revisarTamano = () => { if (tamano() !== medido && !dedos.size) medir(); };
+  const revisarLuego = () => [0, 100, 300, 700, 1500].forEach(ms => setTimeout(revisarTamano, ms));
 
   function medir() {
     // Instalada en iOS, innerHeight puede descontar la barra de estado.
     const vertical = innerHeight > innerWidth;
-    const alto = instalada && vertical && navigator.standalone ? Math.max(innerHeight, screen.height) : innerHeight;
-    vista.style.height = alto + 'px';
+    reconocer();
+    const alto = Math.max(innerHeight, $('sonda').offsetHeight, completa ? screen.height : 0);
+    medido = tamano();
+    vista.style.height = document.documentElement.style.height = document.body.style.height = alto + 'px';
     // La escala usa la pantalla completa: la franja del aviso no encoge el video.
     W = vista.clientWidth; H = alto - $('aviso').offsetHeight;
     cubrir = Math.max(W / ANCHO, alto / ALTO);
-    zoomMin = Math.min(W / ANCHO, H / ALTO) / cubrir;
-    // El evento se mide según el teléfono, no según una ventana de PC más ancha.
-    pantalla = W / H > 0.75 ? H * ANCHO / ALTO : W;
+    // A pantalla completa solo queda fuera la franja del aviso, sin controles: cubre y no se
+    // mueve. Si falta más alto (Safari con barras), se ve entero.
+    zoomMin = W / H <= 0.75 && ALTO * cubrir - H <= MARGEN * alto ? 1 : Math.min(W / ANCHO, H / ALTO) / cubrir;    // El evento se mide según el teléfono, no según una ventana de PC más ancha.
+    pantalla = zoomMin < 1 ? H * ANCHO / ALTO : W;
     $('marco').style.setProperty('--pantalla', pantalla + 'px');
     $('marco').style.setProperty('--u', limitar(Math.min(pantalla / 392, H * .4 / 250), .6, 1.3) + 'px');
     perfil = (instalada ? 'app' : 'navegador') + (vertical ? '-vertical' : '-horizontal');
@@ -991,7 +1084,7 @@
     foco = zona;
     const g = leer()[perfil], e = cubrir * ajuste.zoom, sobra = H - ALTO * e;
     let y = g && Number.isFinite(g.y) ? g.y : inicial().y;
-    if (zona.length && sobra < -1) {
+    if (zona.length && !fijo(e)) {
       let arriba = sobra * y;
       arriba = Math.min(arriba, H - 8 - zona[1] * e);
       arriba = Math.max(arriba, 8 - zona[0] * e);
@@ -1009,6 +1102,7 @@
     ajuste.x = limitar(ajuste.x, 0, 1);
     ajuste.y = limitar(ajuste.y, 0, 1);
     const e = cubrir * ajuste.zoom, w = ANCHO * e, h = ALTO * e;
+    if (h > H && fijo(e)) ajuste.y = 0;
     const px = n => Math.round(n * devicePixelRatio) / devicePixelRatio + 'px';
     escena.style.setProperty('--px', e + 'px');
     // Los lados se redondean hacia afuera: nunca queda una línea del fondo a la vista.
@@ -1049,9 +1143,10 @@
     dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     arrastre = dedos.size === 1 && !raiz.contains('con-evento')
       ? { x: ev.clientX, y: ev.clientY, ax: ajuste.x, ay: ajuste.y, giro: angulo } : null;
-    if (arrastre && Evento.estado === 'final') {
+    if (arrastre) {
       const r = escena.getBoundingClientRect(), y = (ev.clientY - r.top) / r.height * ALTO;
-      arrastre.personaje = y > 300 && y < 1140;
+      arrastre.personaje = Evento.estado === 'final' && y > 300 && y < 1140;
+      arrastre.lista = Evento.estado === 'marketplace' && y > 1140;
     }
     if (dedos.size === 2) {
       huboGesto = true;
@@ -1077,14 +1172,14 @@
     if (Math.abs(ry) > 1) ajuste.y = (m.y - gesto.vy * e) / ry;
     pintar();
   });
-  // Un dedo: en el Marketplace desliza la lista; en el resto mueve el video si no cabe entero.
+  // Un dedo: sobre la lista del Marketplace la desliza; en el resto mueve el video si no cabe entero.
   function arrastrar(ev) {
     const dx = ev.clientX - arrastre.x, dy = ev.clientY - arrastre.y;
     if (!arrastre.activo && Math.hypot(dx, dy) < 10) return;
     huboGesto = true;
-    if (Evento.estado === 'marketplace' && -dy > Math.abs(dx)) {
+    if (arrastre.lista && -dy > Math.abs(dx)) {
       arrastre = null;
-      return irA('desplazar');
+      return tocar('zona-lista');
     }
     // Un gesto que empieza sobre el personaje solo lo gira: nunca desplaza el video.
     if (arrastre.personaje && !arrastre.gira) {
@@ -1098,7 +1193,7 @@
     // Un 65 % del ancho recorre todo el giro; cada sentido lleva hacia un lado.
     if (arrastre.gira) return girar(arrastre.giro - dx / (pantalla * .65));
     const e = cubrir * ajuste.zoom, rx = W - ANCHO * e, ry = H - ALTO * e;
-    if (rx >= -1 && ry >= -1) return;           // cabe entero: no hay nada que mover
+    if (fijo(e)) return;
     escena.classList.remove('deslizar');
     if (rx < -1) ajuste.x = arrastre.ax + dx / rx;
     if (ry < -1) ajuste.y = arrastre.ay + dy / ry;
@@ -1120,15 +1215,21 @@
     document.addEventListener(g, ev => ev.preventDefault(), { passive: false });
   }
 
-  const verPanel = ver => { panel.hidden = !ver; };
+  const verPanel = ver => {
+    panel.hidden = !ver;
+    $('medidas').textContent = `Pantalla ${screen.width}×${screen.height} · página ${innerWidth}×${innerHeight} · usado ${vista.offsetHeight} · márgenes ${margen('Top')}/${margen('Bottom')} · ${completa ? 'app' : 'navegador'}`;
+  };
   $('aviso').addEventListener('click', () => verPanel(true));
   $('listo').addEventListener('click', () => verPanel(false));
   $('restablecer').addEventListener('click', () => { ajuste = inicial(); pintar(); guardar(); });
   $('reiniciar').addEventListener('click', () => { verPanel(false); reiniciar(); });
 
-  window.addEventListener('resize', medir);
-  window.addEventListener('orientationchange', () => setTimeout(medir, 250));
+  for (const ev of ['resize', 'orientationchange', 'pageshow', 'pointerup']) window.addEventListener(ev, revisarLuego);
+  document.addEventListener('visibilitychange', revisarLuego);
+  if (window.visualViewport) visualViewport.addEventListener('resize', revisarLuego);
+  if (window.ResizeObserver) new ResizeObserver(revisarLuego).observe($('sonda'));
   medir();
+  zonas();
 })();
 </script>
 </body>
