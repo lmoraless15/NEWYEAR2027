@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Evento fan-made</title>
+<meta name="description" content="Simulación fan-made, sin conexión con Roblox.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Evento fan">
+<meta name="format-detection" content="telephone=no">
+<link rel="apple-touch-icon" href="media/icono.png">
+<link rel="icon" href="media/icono.png">
+<style>
+  :root { --franja: max(24px, env(safe-area-inset-bottom)); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body {
+    height: 100%; overflow: hidden; overscroll-behavior: none; background: #fff;
+    font: 15px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%;
+  }
+  #vista { position: fixed; top: 0; left: 0; width: 100%; height: 100%; overflow: hidden; touch-action: none; }
+
+  #marco { position: absolute; top: 0; left: 0; right: 0; bottom: var(--franja); overflow: hidden; }
+
+  /* Relleno fuera del video (solo visible si se reduce el zoom o en pantallas anchas). */
+  #fondo {
+    position: absolute; inset: -60px; background: url("media/inicio-limpio.jpg") center / cover;
+    filter: blur(40px); transition: opacity .35s;
+  }
+  .iniciado #fondo { opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
+
+  #escena { position: absolute; overflow: hidden; isolation: isolate; background: #fff; }
+  #escena video, #escena img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: fill; pointer-events: none; z-index: 1;
+  }
+  /* En Windows, Chrome saca el video a un plano de la tarjeta gráfica cuyo tamaño siempre
+     es par (un video de 471 px recibe 472) y lo recrea entre clips: de ahí la línea negra
+     lateral y los parpadeos. Este filtro neutro no cambia ningún color: mantiene los
+     videos en la misma composición que el resto de la página, a su tamaño exacto. */
+  .una-composicion #escena { filter: brightness(1); }
+  #escena video { transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+  #escena .visible { z-index: 3; }
+  /* El clip saliente queda justo debajo del entrante hasta que este ya se compuso. */
+  #escena .previo { z-index: 2; }
+  /* La pantalla de inicio está encima de los videos en espera: fuera de uso no se dibuja. */
+  #inicio:not(.visible, .previo) { visibility: hidden; }
+  #escena video::-webkit-media-controls { display: none !important; }
+
+  /* Zonas táctiles transparentes, en % del video para que acompañen al zoom. */
+  .zona {
+    position: absolute; z-index: 5; padding: 0; border: 0; background: transparent;
+    touch-action: none; cursor: pointer;
+  }
+  .zona[disabled] { display: none; }
+  .zona:focus { outline: none; }
+  .zona:focus-visible { outline: 3px solid #2f5bff; outline-offset: -3px; border-radius: 14px; }
+  #zona-icono    { left: 29.5%; top: 32%;  width: 18.2%; height: 10%; }
+  #zona-campana  { left: 86.5%; top: 6%; width: 13.5%; height: 5.2%; }
+
+  /* Campanita sin contador (recorte del segundo clip) e indicador azul.
+     Medidas en píxeles de la grabación: --px es lo que ocupa uno en pantalla. */
+  #campana, #indicador { position: absolute; z-index: 4; pointer-events: none; visibility: hidden; }
+  #escena #campana {
+    inset: auto; left: calc(1176 * var(--px)); top: calc(190 * var(--px));
+    width: calc(112 * var(--px)); height: calc(92 * var(--px)); z-index: 4;
+  }
+  #indicador {
+    left: calc(1213 * var(--px)); top: calc(197 * var(--px));
+    width: calc(46 * var(--px)); height: calc(46 * var(--px));
+  }
+  .con-campana #campana, .con-campana:not(.tocada) #indicador { visibility: visible; }
+
+  /* ---------- Avatar: zonas, saldo virtual y botón de compra ----------
+     Medidas en píxeles de la grabación. */
+  #zona-volver    { left: 0; top: 5.6%; width: 16%; height: 6%; }
+  #zona-avatar    { left: 76%; top: 91%; width: 24%; height: 7.5%; }
+  #zona-inicio    { left: 0; top: 91%; width: 25%; height: 7.5%; }
+  #zona-lista     { left: 0; top: 46%; width: 100%; height: 45%; }
+  #zona-conjunto  { left: 35.2%; top: 60%; width: 29.8%; height: 27.6%; }
+  #zona-pagar     { left: 4%; top: 90.2%; width: 79.5%; height: 5.1%; }
+  #zona-quitar    { left: 84.5%; top: 90.2%; width: 12%; height: 5.1%; }
+  #zona-comprar   { left: 5.4%; top: 83.5%; width: 89.2%; height: 5.1%; }
+
+  .saldo {
+    position: absolute; z-index: 4; display: none; align-items: center; pointer-events: none;
+    font-size: calc(44 * var(--px)); line-height: 1; font-weight: 500; color: #1b1c20;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .saldo svg { flex: none; width: calc(46 * var(--px)); height: calc(46 * var(--px)); margin-right: calc(13 * var(--px)); }
+  /* Ocupa el lugar del indicador grabado y crece hacia la izquierda. */
+  #saldo-avatar {
+    right: calc(59 * var(--px)); top: calc(329 * var(--px)); height: calc(134 * var(--px));
+    min-width: calc(200 * var(--px)); padding: 0 calc(48 * var(--px)); justify-content: center;
+    border-radius: calc(67 * var(--px)); background: #fafafb;
+  }
+  #saldo-pago {
+    left: calc(72 * var(--px)); right: calc(72 * var(--px)); top: calc(2226 * var(--px)); height: calc(60 * var(--px));
+    font-weight: 600;
+  }
+  #saldo-pago span { margin-right: auto; font-size: calc(40 * var(--px)); }
+  .ver-avatar #saldo-avatar, .ver-pago #saldo-pago { display: flex; }
+  #saldo-pago.falta { color: #c8102e; animation: sin-saldo .35s ease; }
+  @keyframes sin-saldo { 20%, 60% { transform: translateX(calc(-14 * var(--px))); } 40%, 80% { transform: translateX(calc(14 * var(--px))); } }
+  #sin-saldo {
+    position: absolute; z-index: 4; left: calc(72 * var(--px)); right: calc(72 * var(--px)); top: calc(2130 * var(--px));
+    font-size: calc(38 * var(--px)); line-height: 1.3; color: #c8102e; pointer-events: none;
+  }
+  #sin-saldo[hidden] { display: none; }
+  /* Escena final: estado de compra de la simulación, sobre la barra View Checkout grabada. */
+  #estado-compra {
+    position: absolute; z-index: 4; display: none; place-items: center; pointer-events: none;
+    left: calc(56 * var(--px)); top: calc(2596 * var(--px)); width: calc(1208 * var(--px)); height: calc(128 * var(--px));
+    border-radius: calc(26 * var(--px)); background: #dfe0e6; color: #4a4b53; font-size: calc(42 * var(--px)); font-weight: 600;
+  }
+  .ver-final #estado-compra { display: grid; }
+  /* Cartel: 150 ms de entrada, 2 s visible y 200 ms de salida (2350 ms). */
+  #cartel {
+    position: absolute; z-index: 7; left: 50%; width: calc(.9986 * var(--pantalla)); height: auto;
+    pointer-events: none; transform: translateX(-50%); animation: cartel 2350ms linear both;
+  }
+  #cartel[hidden] { display: none; }
+  @keyframes cartel {
+    0%      { opacity: 0; transform: translate(-50%, -8px); animation-timing-function: ease-out; }
+    6.383%  { opacity: 1; transform: translate(-50%, 0); }
+    91.489% { opacity: 1; transform: translate(-50%, 0); }
+    100%    { opacity: 0; transform: translate(-50%, 0); }
+  }
+  #escena.deslizar { transition: top .3s ease; }
+
+  /* Notificación de Año Nuevo. Cubre solo la zona de la lista: la lista grabada
+     (recorte del último cuadro) baja para dejarle lugar arriba.
+     Medidas en píxeles de la grabación, tomadas de las tarjetas originales. */
+  #capa-notificaciones {
+    position: absolute; z-index: 4; overflow: hidden; background: #fff;
+    left: 0; top: calc(320 * var(--px)); width: 100%; height: calc(1370 * var(--px));
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1b1c20;
+  }
+  #capa-notificaciones[hidden] { display: none; }
+  #escena #lista-grabada {
+    inset: 0 auto auto 0; width: 100%; height: calc(1010 * var(--px));
+    transition: transform .32s cubic-bezier(.25,.8,.3,1);
+  }
+  .abierta #lista-grabada { transform: translateY(calc(351 * var(--px))); }
+
+  #tarjeta {
+    position: absolute; z-index: 2; left: calc(24 * var(--px)); top: calc(9 * var(--px));
+    width: calc(1272 * var(--px)); height: calc(327 * var(--px));
+    border-radius: calc(40 * var(--px)); background: #f6f5f7;
+    opacity: 0; transform: translateY(calc(-28 * var(--px)));
+    transition: opacity .22s ease, transform .32s cubic-bezier(.25,.8,.3,1);
+  }
+  .abierta #tarjeta { opacity: 1; transform: none; }
+  #tarjeta > * { position: absolute; }
+  #miniatura {
+    left: calc(36 * var(--px)); top: calc(36 * var(--px)); width: calc(144 * var(--px)); height: calc(144 * var(--px));
+  }
+  #escena #miniatura img { inset: -.6%; width: 101.2%; height: 101.2%; object-fit: contain; }
+  #tarjeta h2, #tarjeta p, #tarjeta time { white-space: nowrap; line-height: calc(48 * var(--px)); }
+  #tarjeta h2 { left: calc(204 * var(--px)); top: calc(54 * var(--px)); font-size: calc(42 * var(--px)); font-weight: 700; }
+  #tarjeta p { left: calc(204 * var(--px)); top: calc(114 * var(--px)); font-size: calc(36 * var(--px)); }
+  #tarjeta time { right: calc(47 * var(--px)); top: calc(54 * var(--px)); font-size: calc(36 * var(--px)); color: #4a4b53; }
+  #tarjeta button {
+    top: calc(196 * var(--px)); height: calc(96 * var(--px)); padding: 0; border: 0;
+    border-radius: calc(24 * var(--px)); font-family: inherit; font-weight: 500; font-size: calc(35 * var(--px)); line-height: 1;
+    color: #1b1c20; background: #d5d6d8; cursor: pointer; touch-action: none;
+  }
+  /* Área táctil más alta que el botón visible. */
+  #tarjeta button::after { content: ""; position: absolute; inset: calc(-14 * var(--px)) 0 calc(-26 * var(--px)); }
+  #tarjeta #ver { left: calc(204 * var(--px)); width: calc(482 * var(--px)); background: #b5c1fa; }
+  #tarjeta #descartar { left: calc(711 * var(--px)); width: calc(526 * var(--px)); }
+  #tarjeta button:active { filter: brightness(.9); }
+  #tarjeta button:focus { outline: none; }
+  #tarjeta button:focus-visible { outline: 2px solid #2f5bff; outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { #lista-grabada, #tarjeta { transition: none !important; } }
+
+  /* ---------- Evento de Año Nuevo ----------
+     Va sobre la pantalla visible, no sobre el video: queda siempre centrado
+     aunque el contenido de atrás esté ampliado o desplazado.
+     Medidas: --pantalla es el ancho visible del teléfono y --u, la unidad del evento (1,12 px en el 16 Pro Max).
+     #evento[data-fase]: regalo → abriendo → premio → cerrando */
+  #evento {
+    position: absolute; inset: 0; z-index: 8; container-type: size; overflow: hidden;
+    color: #14151a; touch-action: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  #evento[hidden] { display: none; }
+  #evento[data-fase="cerrando"] { pointer-events: none; }
+  #evento > * { position: absolute; inset: 0; }
+  /* El desenfoque va en esta capa y no en los videos: filtrar los videos vuelve
+     translúcidos sus bordes y obliga a Safari a recomponerlos al activarlo. */
+  .velo {
+    background: rgba(14,15,22,.28); animation: ev-aparecer .3s ease both;
+    -webkit-backdrop-filter: blur(2.5px); backdrop-filter: blur(2.5px);
+  }
+  #evento[data-fase="cerrando"] > * { animation: ev-cerrar .25s ease both; }
+
+  #paso-regalo {
+    display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; gap: calc(6 * var(--u));
+    animation: ev-entrar .3s cubic-bezier(.2,.8,.3,1) both;
+  }
+  #paso-regalo h2 { align-self: end; margin-bottom: calc(4 * var(--u)); font-size: calc(24 * var(--u)); line-height: 1.2; font-weight: 700; letter-spacing: -.2px; }
+  #paso-regalo p { align-self: start; font-size: calc(17 * var(--u)); line-height: 1.3; font-weight: 600; }
+  #paso-regalo h2, #paso-regalo p {
+    transition: opacity .2s ease;
+    text-shadow: 0 0 6px #c2c2c5, 0 0 12px #c2c2c5, 0 0 20px #c2c2c5, 0 0 28px #c2c2c5;   /* los separa del fondo */
+  }
+  #regalo {
+    display: block; width: calc(.45 * var(--pantalla)); padding: 0; border: 0; background: none;
+    cursor: pointer; touch-action: none; animation: ev-flotar 1.7s ease-in-out .3s infinite alternate;
+  }
+  #regalo:focus { outline: none; }
+  #regalo:focus-visible { outline: 2px solid #fff; outline-offset: 6px; border-radius: 12px; }
+  #regalo img { display: block; width: 100%; height: auto; pointer-events: none; will-change: transform, opacity; }
+
+  [data-fase="abriendo"] #paso-regalo h2, [data-fase="abriendo"] #paso-regalo p { opacity: 0; }
+  [data-fase="abriendo"] #regalo { animation-play-state: paused; }
+  [data-fase="abriendo"] #regalo img { animation: ev-temblar .6s linear both, ev-salir .2s ease-out .6s forwards; }
+  #destello { background: #fff; opacity: 0; pointer-events: none; }
+  [data-fase="abriendo"] #destello { animation: ev-destello .2s ease-out .6s both; }
+
+  #paso-premio, #confeti { visibility: hidden; }
+  #confeti { width: 100%; height: 100%; pointer-events: none; }
+  [data-fase="premio"] #paso-regalo, :is([data-fase="esperando"], [data-fase="cerrando"]) #paso-regalo { display: none; }
+  [data-fase="premio"] :is(#paso-premio, #confeti), :is([data-fase="esperando"], [data-fase="cerrando"]) #paso-premio { visibility: visible; }
+  #paso-premio { display: grid; place-items: center; }
+  #premio {
+    width: min(calc(252 * var(--u)), calc(.75 * var(--pantalla))); max-height: 40cqh; padding: calc(21 * var(--u)) calc(18 * var(--u)) calc(17 * var(--u)); border-radius: calc(20 * var(--u)); text-align: center;
+    background: #fff; color: #1b1c20;
+  }
+  [data-fase="premio"] #premio { animation: ev-premio .4s cubic-bezier(.2,.9,.3,1) both; }
+  #premio h2 { font-size: calc(18 * var(--u)); line-height: 1.25; font-weight: 700; letter-spacing: -.2px; }
+  #premio svg { display: block; width: calc(67 * var(--u)); height: calc(67 * var(--u)); margin: calc(13 * var(--u)) auto calc(7 * var(--u)); shape-rendering: geometricPrecision; }
+  #premio p { font-size: calc(24 * var(--u)); line-height: 1.25; letter-spacing: -.4px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #continuar {
+    display: block; width: 100%; height: calc(44 * var(--u)); margin-top: calc(14 * var(--u)); border: 0; border-radius: calc(12 * var(--u));
+    font: inherit; font-size: calc(16 * var(--u)); font-weight: 600; color: #fff; background: #2d53ff;
+    cursor: pointer; touch-action: manipulation;
+  }
+  #continuar:active { filter: brightness(.9); }
+  #continuar:focus { outline: none; }
+  #continuar:focus-visible { outline: 2px solid #1b1c20; outline-offset: 2px; }
+
+  @keyframes ev-cerrar { to { opacity: 0; } }
+  @keyframes ev-aparecer { from { opacity: 0; } }
+  @keyframes ev-entrar { from { opacity: 0; transform: scale(.92); } }
+  @keyframes ev-flotar { to { transform: translateY(calc(-6 * var(--u))); } }
+  @keyframes ev-temblar {
+    0%   { transform: none; filter: brightness(1); }
+    15%  { transform: rotate(-.8deg) scale(1.01); }
+    30%  { transform: rotate(1deg) scale(1.02); }
+    45%  { transform: rotate(-1.4deg) scale(1.03); filter: brightness(1.1); }
+    60%  { transform: rotate(1.7deg) scale(1.04); }
+    75%  { transform: rotate(-1.9deg) scale(1.05); filter: brightness(1.25); }
+    88%  { transform: rotate(1.3deg) scale(1.06); }
+    100% { transform: scale(1.07); filter: brightness(1.45); }
+  }
+  @keyframes ev-salir {
+    from { transform: scale(1.07); opacity: 1; filter: brightness(1.45); }
+    to   { transform: scale(1.08); opacity: 0; filter: brightness(1.45); }
+  }
+  @keyframes ev-destello { 0%, 100% { opacity: 0; } 35% { opacity: 1; } }
+  @keyframes ev-premio { from { opacity: 0; transform: scale(.88); } }
+  @media (prefers-reduced-motion: reduce) {
+    #regalo { animation: none; }
+    [data-fase="abriendo"] #regalo img { animation: ev-salir .2s ease-out .6s forwards; }
+    #confeti { display: none; }
+  }
+
+  /* Identificación permanente: franja propia debajo del video, nunca encima.
+     En iPhone sin barras ocupa justo el área del indicador de inicio. */
+  #aviso {
+    position: absolute; left: 0; right: 0; bottom: 0; height: var(--franja);
+    display: flex; justify-content: center; align-items: flex-start; padding: 4px 8px 0;
+    border: 0; border-radius: 0; background: #0a1005; color: #f0f0f0;
+    font: 400 min(11.5px, 2.75vw)/15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    white-space: nowrap; cursor: pointer; touch-action: manipulation;
+  }
+  /* El color acompaña al borde inferior de la grabación. */
+  .carga #aviso { background: #f3f3f3; color: #3c3c40; }
+  .menu #aviso { background: #fff; color: #3c3c40; }
+  #aviso:focus { outline: none; }
+  #aviso:focus-visible { outline: 2px solid #2f5bff; outline-offset: -2px; }
+  #fallo {
+    position: absolute; z-index: 15; left: 12px; right: 12px; bottom: calc(var(--franja) + 10px);
+    max-width: 416px; margin: 0 auto; padding: 14px 16px; border-radius: 16px;
+    background: #fff; color: #1b1c20; font-size: 14px; -webkit-user-select: text; user-select: text;
+  }
+  #fallo[hidden] { display: none; }
+  #panel {    position: absolute; z-index: 20; left: 12px; right: 12px; bottom: calc(var(--franja) + 10px);
+    max-width: 416px; margin: 0 auto; padding: 16px; border-radius: 20px;
+    background: rgba(28,28,32,.94); color: #fff; touch-action: auto;
+  }
+  #panel[hidden] { display: none; }
+  #panel label { display: grid; grid-template-columns: 76px 1fr 48px; align-items: center; gap: 10px; min-height: 44px; }
+  #panel output { text-align: right; font-variant-numeric: tabular-nums; }
+  #panel input { width: 100%; height: 32px; accent-color: #6d8bff; touch-action: none; }
+  #panel p { font-size: 13px; color: #c9c9d1; margin-bottom: 6px; }
+  #panel div { display: flex; gap: 8px; margin-top: 10px; }
+  #panel button {
+    flex: 1; min-height: 44px; border: 0; border-radius: 12px; font: inherit; font-weight: 600;
+    background: #47474f; color: #fff; cursor: pointer;
+  }
+  #panel #listo { background: #fff; color: #17171a; }
+</style>
+</head>
+<body>
+<div id="vista">
+  <div id="marco">
+  <div id="fondo"></div>
+
+  <div id="escena">
+    <video id="intro"  src="media/intro-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="bucleA" src="media/bucle-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="bucleB" src="media/bucle-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="notificaciones" src="media/notificaciones-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="avatarA" src="media/avatar-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="avatarB" src="media/avatar-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="final" src="media/giro-limpio.mp4" muted playsinline webkit-playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <img id="inicio" class="visible" src="media/inicio-limpio.jpg" alt="Pantalla de inicio de un iPhone con el icono de Roblox" draggable="false">
+    <img id="campana" src="media/campana.png" alt="" draggable="false">
+    <svg id="indicador" viewBox="0 0 46 46" aria-hidden="true">
+      <circle cx="23" cy="23" r="23" fill="#2d53ff"/>
+      <text x="22.5" y="34" text-anchor="middle" fill="#fff" font-size="31" font-weight="600" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">1</text>
+    </svg>
+    <div id="capa-notificaciones" hidden>
+      <article id="tarjeta" aria-labelledby="titulo-aviso">
+        <div id="miniatura"><img src="media/regalo-transparente.png" decoding="sync" alt="Regalo rojo con lazo plateado" draggable="false"></div>
+        <h2 id="titulo-aviso">Happy New Year 2027!</h2>
+        <p>Your first gift of the year is ready!</p>
+        <time>Just now</time>
+        <button id="ver">View</button>
+        <button id="descartar">Dismiss</button>
+      </article>
+      <img id="lista-grabada" src="media/lista.png" decoding="sync" alt="" draggable="false">
+    </div>
+    <button id="zona-icono" class="zona" aria-label="Abrir la simulación"></button>
+    <button id="zona-campana" class="zona" aria-label="Notificaciones, 1 nueva" disabled></button>
+    <div id="saldo-avatar" class="saldo" lang="en" aria-label="Virtual balance"><svg viewBox="0 0 100 100" aria-hidden="true" stroke="#1b1c20" stroke-linejoin="round"><path d="M50 8 86.4 29v42L50 92 13.6 71V29Z" fill="none" stroke-width="8"/><path d="M50 30 67.3 40v20L50 70 32.7 60V40Z" fill="none" stroke-width="13"/></svg><b class="cifra" style="font-weight:inherit">0</b></div>
+    <p id="sin-saldo" lang="en" role="status" hidden>Not enough virtual balance. Open your gift first.</p>
+    <div id="saldo-pago" class="saldo" lang="en"><span>Virtual balance</span><svg viewBox="0 0 100 100" aria-hidden="true" stroke="#1b1c20" stroke-linejoin="round"><path d="M50 8 86.4 29v42L50 92 13.6 71V29Z" fill="none" stroke-width="8"/><path d="M50 30 67.3 40v20L50 70 32.7 60V40Z" fill="none" stroke-width="13"/></svg><b class="cifra" style="font-weight:inherit">0</b></div>
+    <div id="estado-compra" lang="en">Owned</div>
+    <button id="zona-volver" class="zona" aria-label="Volver" disabled></button>
+    <button id="zona-avatar" class="zona" aria-label="Personalizar avatar" disabled></button>
+    <button id="zona-inicio" class="zona" aria-label="Volver al menú principal" disabled></button>
+    <button id="zona-lista" class="zona" aria-label="Desplazar la lista de avatares" disabled></button>
+    <button id="zona-conjunto" class="zona" aria-label="Evil Cool Jester, 642" disabled></button>
+    <button id="zona-pagar" class="zona" aria-label="View Checkout" disabled></button>
+    <button id="zona-quitar" class="zona" aria-label="Quitar el conjunto" disabled></button>
+    <button id="zona-comprar" class="zona" aria-label="Buy, compra simulada" disabled></button>
+  </div>
+
+  <div id="evento" role="dialog" aria-modal="true" aria-label="New Year event" lang="en" hidden>
+    <div class="velo"></div>
+    <div id="paso-regalo">
+      <h2>Happy New Year!</h2>
+      <button id="regalo" aria-label="Open gift"><img src="media/regalo-evento.png" width="1293" height="1217" decoding="sync" alt="" draggable="false"></button>
+      <p>Tap to open</p>
+    </div>
+    <canvas id="confeti" aria-hidden="true"></canvas>
+    <div id="paso-premio">
+      <div id="premio">
+        <h2>Happy New Year 2027!</h2>
+        <svg viewBox="0 0 100 100" aria-hidden="true" stroke="#1b1c20" stroke-linejoin="round">
+          <path d="M50 8 86.4 29v42L50 92 13.6 71V29Z" fill="none" stroke-width="7.5"/>
+          <path d="M50 27.5 69.5 38.75v22.5L50 72.5 30.5 61.25v-22.5Z" fill="#1b1c20" stroke-width="8"/>
+          <rect x="41" y="41" width="18" height="18" rx="1.2" fill="#fff" stroke="none"/>
+        </svg>
+        <p>1,500 Robux</p>
+        <button id="continuar">Continue</button>
+      </div>
+    </div>
+    <div id="destello"></div>
+  </div>
+
+  <img id="cartel" src="media/cartel.png" width="2172" height="724" alt="Purchased!" draggable="false" hidden>
+  </div>
+
+  <button id="aviso" aria-label="Simulación fan-made, sin conexión con Roblox. La recompensa, el saldo y las compras son ficticios. Abrir ajustes de pantalla">Simulación fan-made, ajena a Roblox · recompensa, saldo y compra ficticios</button>
+
+  <div id="fallo" role="alert" hidden>
+    <strong>Los videos no se pudieron cargar.</strong><br>
+    Esta vista no los permite o el servidor está apagado. Ejecuta servidor.py y abre
+    http://localhost:8080/evento.html en la PC, o la dirección que muestra para el iPhone.
+  </div>
+
+  <section id="panel" aria-label="Ajustes de pantalla" hidden>
+    <p>También puedes usar dos dedos sobre el video.</p>
+    <label>Zoom <input id="a-zoom" type="range" step="0.005"><output id="o-zoom"></output></label>
+    <label>Horizontal <input id="a-x" type="range" min="0" max="1" step="0.005"><output id="o-x"></output></label>
+    <label>Vertical <input id="a-y" type="range" min="0" max="1" step="0.005"><output id="o-y"></output></label>
+    <div>
+      <button id="reiniciar">Volver al inicio</button>
+      <button id="restablecer">Restablecer</button>
+      <button id="listo">Listo</button>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const ANCHO = 1320, ALTO = 2868;      // resolución original de la grabación
+  const CARGA_VISIBLE = 0.65;           // segundo en que la pantalla de carga cubre el inicio
+  const CAMPANA_VISIBLE = 2.445;        // un cuadro antes del menú, para que el contador grabado no asome
+  const MENU_LISTO = 2.5;               // segundo en que aparece el menú principal
+  const FIN_INTRO = 11.65;              // el bucle continúa exactamente en este cuadro
+  const ABRE_NOTIFICACIONES = 2.64;     // segundo del clip 2 en que se abren las notificaciones
+  const DURACION_TARJETA = 340;         // ms de la salida de la notificación
+  const LISTA_FIJA = 4.2;               // segundo del clip 2 en que la lista grabada terminó de cargar
+  const RECOMPENSA = 1500, PRECIO = 642; // saldo virtual: solo existe en esta página
+  const DESCUENTO = 600;                // ms que tarda en bajar el saldo al comprar
+  const CARTEL = 2350;                  // ms: 150 de entrada + 2000 visible + 200 de salida (igual que en el CSS)
+  // Giro grabado en el clip 4: cada cuadro con su posición de 0 a 1, de un lado a la espalda.
+  const GIRO = [0, .013, .018, .04, .046, .07, .088, .1, .129, .141, .159, .188, .197, .22, .249, .257, .284,
+    .314, .324, .364, .37, .412, .42, .451, .478, .484, .513, .538, .543, .575, .597, .607, .639, .658, .676,
+    .714, .728, .759, .797, .803, .844, .864, .889, .916, .929, .951, .962, .972, .987, .998, 1];
+  const FRENTE = 9;                     // cuadro en que empieza, de frente
+  const segundoGiro = i => (i + 0.5) / 60;
+  // Tramos del clip 3 (segundos). Se reproduce de "de" a "hasta" y queda fijo ahí;
+  // los controles responden desde "listo". "luego" es el tramo que se deja preparado.
+  const TRAMOS = {
+    entrar:    { de: 1.80,  listo: 2.6,   hasta: 6.35, estado: 'marketplace', zonas: ['zona-lista', 'zona-inicio'], luego: 'desplazar' },
+    desplazar: { de: 6.525, listo: 7.9,   hasta: 8.27, estado: 'lista', zonas: ['zona-conjunto'], luego: 'equipar' },
+    equipar:   { de: 8.345, listo: 9.0,   hasta: 9.80, estado: 'equipado', zonas: ['zona-pagar', 'zona-quitar'], foco: [2560, 2750], luego: 'pagar' },
+    pagar:     { de: 13.245, listo: 14.12, hasta: 14.5, estado: 'checkout', zonas: ['zona-comprar', 'zona-volver'], foco: [2120, 2560], pago: true, luego: 'equipado' },
+    // Regresos: mismos cuadros finales, sin repetir la acción.
+    lista:     { de: 8.20,  listo: 8.20,  hasta: 8.27, estado: 'lista', zonas: ['zona-conjunto'], luego: 'equipar' },
+    equipado:  { de: 9.72,  listo: 9.72,  hasta: 9.80, estado: 'equipado', zonas: ['zona-pagar', 'zona-quitar'], foco: [2560, 2750], luego: 'pagar' }
+  };
+  const ADELANTO = 0.05;                // margen para arrancar el siguiente video sin pausa
+  const ZOOM_MAX = 3;
+  const CLAVE = 'evento-fan.ajustes.v1';
+
+  const $ = id => document.getElementById(id);
+  const vista = $('vista'), escena = $('escena'), panel = $('panel');
+  const intro = $('intro'), bucles = [$('bucleA'), $('bucleB')];
+  const notificaciones = $('notificaciones'), capa = $('capa-notificaciones');
+  const avatares = [$('avatarA'), $('avatarB')], final = $('final');
+  const videos = [intro, ...bucles, notificaciones, ...avatares, final];
+
+  /* ------------------------------------------------------------------
+     Recorrido (Evento.estado):
+       inicio → abriendo → menu → notificaciones → regalo → recompensa → menu
+       menu → marketplace → lista → equipado → checkout → comprando → final
+     Saldo virtual: Evento.saldo. El regalo acredita 1500 y la compra simulada
+     descuenta 642, una sola vez cada uno (Evento.reclamada, Evento.comprado).
+     Todo ocurre en esta página: no hay red ni pagos. "Volver al inicio" lo reinicia.
+     PRÓXIMA ETAPA: Evento.alTerminarCompra = ({ pausar, reanudar }) => { ... }
+     se llama en la escena final, cuando el cartel Purchased! ya se retiró.
+     Medidas dentro de #escena: calc(24 * var(--px)) → 24 px de la grabación.
+     Eventos en document: "campana", "notificaciones", "descartada", "abrir-regalo",
+     "recompensa", "continuar", "avatar", "compra" y "compra-terminada".
+     ------------------------------------------------------------------ */
+  const Evento = window.Evento = {
+    estado: 'inicio', alTocarCampana: null, alMostrarNotificaciones: null, alContinuar: null, alTerminarCompra: null,
+    reclamada: false, comprado: false, saldo: 0,
+    pausar, reanudar, reiniciar
+  };
+
+  /* ---------- Reproducción ---------- */
+  const raiz = document.documentElement.classList;
+  if (/Windows/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent)) raiz.add('una-composicion');
+  let activo = null;        // video en pantalla
+  let entrante = null;      // video que está por reemplazarlo
+  let pausado = false;      // pausa pedida desde fuera
+  let relevo = 0;           // invalida relevos y seguimientos anteriores
+
+  const intentarPlay = v => { const p = v.play(); if (p) p.catch(() => {}); };
+  const tramos = new Map(avatares.map((v, i) => [v, TRAMOS[i ? 'desplazar' : 'entrar']]));   // tramo de cada copia
+  const comienzo = v => v === notificaciones ? ABRE_NOTIFICACIONES : v === final ? segundoGiro(FRENTE) : tramos.has(v) ? tramos.get(v).de : 0;
+
+  // Deja el video detenido en su primer cuadro útil.
+  function preparar(v) {
+    v.pause();
+    if (Math.abs(v.currentTime - comienzo(v)) > 0.001) v.currentTime = comienzo(v);
+  }
+
+  // Imágenes de la tarjeta y del regalo, descargadas y decodificadas desde el principio.
+  let tarjetaLista = false;
+  Promise.allSettled([...document.querySelectorAll('#capa-notificaciones img, #regalo img, #cartel')].map(i => i.decode())).then(() => { tarjetaLista = true; });
+
+  // Avisa cuando el video ya presentó en pantalla un cuadro útil.
+  function alPresentar(v, r, fn) {
+    const ver = (_, info) => {
+      if (r !== relevo) return;
+      const tiempo = info ? info.mediaTime : v.currentTime;
+      if (tiempo < comienzo(v) - (tramos.has(v) ? 0.01 : 0.02)) return esperar();
+      if (tramos.has(v) && tiempo > tramos.get(v).hasta + 0.1) return esperar();   // cuadro de un tramo anterior
+      if (v === notificaciones && !tarjetaLista) return esperar();
+      fn();
+    };
+    const esperar = () => v.requestVideoFrameCallback
+      ? v.requestVideoFrameCallback(ver)
+      : v.addEventListener('timeupdate', ver, { once: true });
+    esperar();
+  }
+
+  function mostrar(v) {
+    const antes = escena.querySelector('.visible');
+    escena.querySelectorAll('.previo').forEach(e => e.classList.remove('previo'));
+    if (antes && antes !== v) antes.classList.replace('visible', 'previo');
+    v.classList.add('visible');
+  }
+
+  // Cambia de video y recién después rebobina los demás: si el saliente saltara a su
+  // inicio en el mismo instante, podría verse ese cuadro antes que el entrante.
+  let limpieza = 0;
+  function poner(v) {
+    mostrar(v);
+    activo = v;
+    entrante = null;
+    videos.forEach(o => { if (o !== v) o.pause(); });
+    clearTimeout(limpieza);
+    limpieza = setTimeout(() => {
+      escena.querySelectorAll('.previo').forEach(e => e.classList.remove('previo'));
+      videos.forEach(o => { if (o !== activo && o !== entrante) preparar(o); });
+    }, 200);
+  }
+
+  // El video saliente sigue a la vista hasta que el entrante ya se ve.
+  function relevar(v, alVerse) {
+    const r = ++relevo;
+    entrante = v;
+    alPresentar(v, r, () => {
+      poner(v);
+      if (alVerse) alVerse();
+      vigilar(v, r);
+    });
+    intentarPlay(v);
+  }
+
+  // Igual, para un video que no se reproduce: entra detenido en su cuadro ya preparado.
+  function relevarFijo(v, alVerse) {
+    const r = ++relevo;
+    entrante = v;
+    const ver = () => {
+      if (r !== relevo) return;
+      if (v.readyState < 2 || v.seeking) return requestAnimationFrame(ver);
+      poner(v);
+      alVerse();
+    };
+    ver();
+  }
+
+  const siguiente = v => v === bucles[0] ? bucles[1] : bucles[0];
+  const fin = v => v === intro ? FIN_INTRO : tramos.has(v) ? tramos.get(v).hasta : v.duration;
+
+  function revisar(v, tiempo) {
+    if (v !== activo || v === final) return;
+    if (tramos.has(v)) return revisarAvatar(v, tiempo);
+    if (v === notificaciones) {
+      // Se detiene en el último cuadro, que queda como pantalla fija.
+      if (tiempo >= fin(v) - ADELANTO) v.pause();
+      if (tiempo >= LISTA_FIJA) retirarCapa();
+      return;
+    }
+    if (v === intro) {
+      if (tiempo >= CARGA_VISIBLE) raiz.add('carga');
+      if (tiempo >= CAMPANA_VISIBLE && Evento.estado === 'abriendo') raiz.add('con-campana');
+      if (tiempo >= MENU_LISTO && Evento.estado === 'abriendo') {
+        Evento.estado = 'menu';
+        raiz.add('menu');
+        activarMenu();
+      }
+    }
+    if (!entrante && tiempo >= fin(v) - ADELANTO) relevar(siguiente(v));
+  }
+
+  function vigilar(v, r) {
+    if (!v.requestVideoFrameCallback) return;
+    const paso = (_, info) => {
+      if (r !== relevo) return;
+      revisar(v, info.mediaTime);
+      if (r === relevo) v.requestVideoFrameCallback(paso);
+    };
+    v.requestVideoFrameCallback(paso);
+  }
+
+  videos.forEach(v => {
+    v.muted = true;
+    v.addEventListener('timeupdate', () => revisar(v, v.currentTime));
+    v.addEventListener('ended', () => {
+      if (v === activo && v !== notificaciones && v !== final && !tramos.has(v) && !entrante) relevar(siguiente(v));
+    });
+  });
+  // Si un video falla al abrir, se avisa y el icono vuelve a quedar disponible.
+  intro.addEventListener('error', () => {
+    if (Evento.estado !== 'abriendo') return;
+    reiniciar();
+    $('fallo').hidden = false;
+  });
+  for (const v of [notificaciones, ...avatares, final]) {
+    const colocar = () => { if (Evento.estado === 'inicio') preparar(v); };
+    if (v.readyState) colocar();
+    else v.addEventListener('loadedmetadata', colocar, { once: true });
+  }
+
+  function abrir() {
+    if (Evento.estado !== 'inicio') return;
+    $('fallo').hidden = true;
+    videos.forEach(v => { if (v.error) v.load(); });   // reintenta si antes falló la carga
+    Evento.estado = 'abriendo';
+    $('zona-icono').disabled = true;
+    raiz.add('iniciado');
+    relevar(intro);
+    // iOS solo carga y autoriza videos dentro de un toque: se preparan los demás.
+    [...bucles, notificaciones, ...avatares, final].forEach(v => {
+      const p = v.play();
+      if (p) p.then(() => { if (v !== activo && v !== entrante) preparar(v); }).catch(() => {});
+    });
+  }
+
+  function abrirNotificaciones() {
+    if (Evento.estado !== 'menu') return;
+    Evento.estado = 'notificaciones';
+    zonas();
+    raiz.add('tocada');     // el indicador desaparece al instante
+    document.dispatchEvent(new CustomEvent('campana'));
+    if (typeof Evento.alTocarCampana === 'function') Evento.alTocarCampana({ pausar, reanudar });
+    // La campanita limpia se retira junto con el menú, nunca antes.
+    // La tarjeta entra en el mismo cuadro que la pantalla de notificaciones.
+    relevar(notificaciones, () => { raiz.remove('con-campana'); mostrarCapa(); zonas('zona-volver'); enfocar(170, 1000); });
+  }
+
+  let cierre = 0;
+
+  // Se muestra ya colocada: tapa también la carga grabada, así no hay pantalla vacía.
+  function mostrarCapa() {
+    capa.classList.toggle('abierta', !Evento.reclamada);   // ya abierta, no se repite
+    capa.hidden = false;
+    document.dispatchEvent(new CustomEvent('notificaciones', { detail: { capa } }));
+    if (typeof Evento.alMostrarNotificaciones === 'function') {
+      Evento.alMostrarNotificaciones({ capa, pausar, reanudar });
+    }
+  }
+
+  function descartar() {
+    if (Evento.estado !== 'notificaciones' || !capa.classList.contains('abierta')) return;
+    capa.classList.remove('abierta');
+    cierre = setTimeout(() => {
+      cierre = 0;
+      if (notificaciones.currentTime >= LISTA_FIJA) retirarCapa();
+    }, DURACION_TARJETA);
+    document.dispatchEvent(new CustomEvent('descartada'));
+  }
+
+  // Tras descartar, la capa se retira cuando la lista ya volvió a su sitio y la
+  // grabada terminó de cargar: ambas son idénticas y el cambio no se nota.
+  function retirarCapa() {
+    if (!cierre && !capa.classList.contains('abierta')) capa.hidden = true;
+  }
+
+  /* ---------- Evento de Año Nuevo ---------- */
+  const evento = $('evento'), confeti = $('confeti');
+  const APERTURA = 800;     // ms: temblor (600) + destello (200); igual que en el CSS
+  const CONFETI = 1500;     // ms
+  let espera = 0, cuadro = 0, premioVisto = 0;
+
+  const emitir = nombre => document.dispatchEvent(new CustomEvent(nombre));
+
+  function verRegalo() {
+    if (Evento.estado !== 'notificaciones' || Evento.reclamada || !capa.classList.contains('abierta')) return;
+    Evento.estado = 'regalo';
+    zonas();
+    notificaciones.pause();       // queda fija y desenfocada detrás
+    evento.dataset.fase = 'regalo';
+    evento.hidden = false;
+    raiz.add('con-evento');
+    emitir('abrir-regalo');
+  }
+
+  function abrirRegalo() {
+    if (evento.dataset.fase !== 'regalo') return;
+    evento.dataset.fase = 'abriendo';
+    Evento.reclamada = true;
+    espera = setTimeout(() => {
+      evento.dataset.fase = 'premio';
+      Evento.estado = 'recompensa';
+      Evento.saldo += RECOMPENSA;
+      pintarSaldo(Evento.saldo);
+      premioVisto = performance.now();
+      lanzarConfeti();
+      emitir('recompensa');
+    }, APERTURA);
+  }
+
+  function continuar() {
+    // El margen evita que un toque repetido sobre el regalo cierre el premio.
+    if (evento.dataset.fase !== 'premio' || performance.now() - premioVisto < 400) return;
+    evento.dataset.fase = 'esperando';
+    relevar(bucles[0], () => {
+      vestirMenu();
+      enfocar(2570, 2780);        // deja a la vista el botón del avatar
+      raiz.remove('con-evento');
+      evento.dataset.fase = 'cerrando';
+      Evento.estado = 'menu';
+      espera = setTimeout(() => {
+        ocultarEvento();
+        activarMenu();
+        emitir('continuar');
+        if (typeof Evento.alContinuar === 'function') Evento.alContinuar({ pausar, reanudar });
+      }, 260);
+    });
+  }
+
+  function ocultarEvento() {
+    clearTimeout(espera);
+    cancelAnimationFrame(cuadro);
+    confeti.width = confeti.height = 0;
+    evento.hidden = true;
+    delete evento.dataset.fase;
+    raiz.remove('con-evento');
+  }
+
+  function lanzarConfeti() {
+    const ancho = evento.clientWidth, alto = evento.clientHeight, dpr = Math.min(devicePixelRatio, 2);
+    const ctx = confeti.getContext('2d');
+    confeti.width = ancho * dpr; confeti.height = alto * dpr;
+    const colores = ['#ffffff', '#ff2d3a', '#2d53ff', '#ffc83d', '#c9ccd6'];
+    const azar = (a, b) => a + Math.random() * (b - a);
+    const piezas = Array.from({ length: 90 }, (_, i) => {
+      const angulo = azar(-Math.PI * .95, -Math.PI * .05), fuerza = azar(260, 680);
+      return {
+        x: ancho / 2, y: alto / 2 - 60, vx: Math.cos(angulo) * fuerza, vy: Math.sin(angulo) * fuerza,
+        giro: azar(0, 6.3), vg: azar(-7, 7), lado: azar(5, 9), color: colores[i % colores.length]
+      };
+    });
+    const inicio = performance.now();
+    const dibujar = ahora => {
+      const s = (ahora - inicio) / 1000;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, confeti.width, confeti.height);
+      if (ahora - inicio >= CONFETI) return;
+      ctx.globalAlpha = Math.min(1, (CONFETI / 1000 - s) / .45);
+      const freno = (1 - Math.exp(-1.6 * s)) / 1.6;     // avance con roce del aire
+      for (const p of piezas) {
+        const g = p.giro + p.vg * s;
+        ctx.setTransform(dpr, 0, 0, dpr, (p.x + p.vx * freno) * dpr, (p.y + p.vy * freno + 260 * s * s) * dpr);
+        ctx.rotate(g);
+        ctx.scale(1, Math.cos(g * 1.7));
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.lado / 2, -p.lado / 3, p.lado, p.lado * .66);
+      }
+      cuadro = requestAnimationFrame(dibujar);
+    };
+    cuadro = requestAnimationFrame(dibujar);
+  }
+
+  /* ---------- Menú, zonas y avatar ---------- */
+  const ZONAS = ['zona-campana', 'zona-volver', 'zona-avatar', 'zona-inicio', 'zona-lista', 'zona-conjunto', 'zona-pagar', 'zona-quitar', 'zona-comprar'];
+  function zonas(...activas) { ZONAS.forEach(id => { $(id).disabled = !activas.includes(id); }); }
+  function activarMenu() { zonas('zona-campana', 'zona-avatar'); }
+
+  // Capas que acompañan al video del menú; se cambia en el mismo cuadro que el video.
+  function vestirMenu() {
+    capa.hidden = true;
+    capa.classList.remove('abierta');
+    raiz.remove('ver-avatar', 'ver-pago', 'ver-final');
+    raiz.add('con-campana');
+  }
+
+  function volverAlMenu() {
+    if (entrante) return;
+    zonas();
+    clearTimeout(cierre); cierre = 0;
+    relevar(bucles[0], () => {
+      vestirMenu();
+      enfocar();
+      Evento.estado = 'menu';
+      activarMenu();
+    });
+  }
+
+  // Muestra un tramo del clip 3. La otra copia queda detenida en el siguiente.
+  function irA(nombre) {
+    if (entrante && tramos.has(entrante)) return;
+    const tramo = TRAMOS[nombre], libres = avatares.filter(v => v !== activo);
+    const v = libres.find(l => tramos.get(l) === tramo) || libres[0];
+    tramos.set(v, tramo);
+    preparar(v);
+    zonas();
+    tramo.visto = false;
+    relevar(v, () => {
+      raiz.remove('con-campana');
+      raiz.toggle('ver-avatar', !tramo.pago);
+      raiz.toggle('ver-pago', !!tramo.pago);
+      $('sin-saldo').hidden = true; $('saldo-pago').classList.remove('falta');
+      enfocar(...(tramo.foco || []));
+      const otro = avatares.find(o => o !== v);
+      tramos.set(otro, TRAMOS[tramo.luego]);   // poner() lo prepara enseguida
+    });
+  }
+
+  function revisarAvatar(v, tiempo) {
+    const tramo = tramos.get(v);
+    if (tiempo >= tramo.hasta) v.pause();
+    if (tiempo < tramo.listo - 0.01 || tramo.visto || entrante) return;
+    tramo.visto = true;
+    Evento.estado = tramo.estado;
+    zonas(...tramo.zonas);
+  }
+
+  function abrirAvatar() {
+    if (Evento.estado !== 'menu') return;
+    Evento.estado = 'avatar';
+    tramos.set(avatares[0], TRAMOS.entrar);
+    irA('entrar');
+    emitir('avatar');
+  }
+
+  /* ---------- Saldo virtual y compra simulada ---------- */
+  const cartel = $('cartel');
+  let esperaCartel = 0, cuadroSaldo = 0;
+  const pintarSaldo = n => document.querySelectorAll('.cifra').forEach(c => { c.textContent = Math.round(n).toLocaleString('en-US'); });
+
+  function comprar() {
+    if (Evento.estado !== 'checkout' || Evento.comprado) return;
+    if (Evento.saldo < PRECIO) {
+      const fila = $('saldo-pago');
+      fila.classList.remove('falta'); void fila.offsetWidth; fila.classList.add('falta');
+      $('sin-saldo').hidden = false;
+      return;
+    }
+    // La compra se registra una sola vez aquí; lo que sigue es solo la escena.
+    const antes = Evento.saldo;
+    Evento.estado = 'comprando';
+    Evento.comprado = true;
+    Evento.saldo -= PRECIO;
+    zonas();
+    // Checkout se retira en el mismo cuadro en que aparece el clip final, ya precargado.
+    relevarFijo(final, () => {
+      raiz.remove('ver-pago');
+      raiz.add('ver-avatar', 'ver-final');
+      enfocar(170, 1150);
+      Evento.estado = 'final';
+      bajarSaldo(antes, Evento.saldo);
+      mostrarCartel();
+      emitir('compra');
+    });
+  }
+
+  function bajarSaldo(desde, hasta) {
+    const inicio = performance.now();
+    const paso = ahora => {
+      const k = limitar((ahora - inicio) / DESCUENTO, 0, 1);
+      pintarSaldo(desde + (hasta - desde) * k);
+      if (k < 1) cuadroSaldo = requestAnimationFrame(paso);
+    };
+    cuadroSaldo = requestAnimationFrame(paso);
+  }
+
+  function mostrarCartel() {
+    cartel.hidden = false;
+    esperaCartel = setTimeout(() => {
+      cartel.hidden = true;
+      emitir('compra-terminada');
+      if (typeof Evento.alTerminarCompra === 'function') Evento.alTerminarCompra({ pausar, reanudar });
+    }, CARTEL);
+  }
+
+  /* ---------- Giro del personaje ----------
+     El video está siempre detenido: solo el arrastre cambia su currentTime. Recorre
+     los cuadros grabados, se detiene en los extremos y al soltar queda donde está. */
+  let angulo = GIRO[FRENTE], cuadroGiro = FRENTE;
+
+  function girar(a) {
+    angulo = limitar(a, 0, 1);
+    cuadroGiro = GIRO.reduce((m, x, i) => Math.abs(x - angulo) < Math.abs(GIRO[m] - angulo) ? i : m, 0);
+    pedirCuadro();
+  }
+  // Como mucho un salto por refresco de pantalla y nunca dos a la vez: mientras uno está
+  // en curso solo se recuerda la última posición, y 'seeked' continúa desde ahí.
+  let turnoGiro = 0;
+  function pedirCuadro() {
+    if (!turnoGiro) turnoGiro = requestAnimationFrame(() => { turnoGiro = 0; buscarCuadro(); });
+  }
+  function buscarCuadro() {
+    if (Evento.estado !== 'final' || final.seeking) return;
+    if (Math.abs(final.currentTime - segundoGiro(cuadroGiro)) > 0.004) final.currentTime = segundoGiro(cuadroGiro);
+  }
+  final.addEventListener('seeked', pedirCuadro);
+
+  function ocultarFinal() {
+    clearTimeout(esperaCartel);
+    cancelAnimationFrame(cuadroSaldo);
+    cartel.hidden = true;
+    angulo = GIRO[FRENTE];
+    cuadroGiro = FRENTE;
+  }
+
+  function pausar() { pausado = true; videos.forEach(v => v.pause()); }
+  function reanudar() {
+    pausado = false;
+    if (Evento.estado === 'final' || Evento.estado === 'regalo' || (Evento.estado === 'recompensa' && !entrante)) return;   // el fondo queda fijo
+    const v = entrante || activo;
+    if (!v || (v === notificaciones && v === activo && v.currentTime >= fin(v) - ADELANTO)) return;
+    if (tramos.has(v) && v === activo && v.currentTime >= fin(v)) return;
+    intentarPlay(v);
+  }
+
+  function reiniciar() {
+    relevo++;
+    activo = entrante = null; pausado = false;
+    clearTimeout(limpieza);
+    mostrar($('inicio'));
+    escena.querySelectorAll('.previo').forEach(e => e.classList.remove('previo'));
+    tramos.set(avatares[0], TRAMOS.entrar);
+    tramos.set(avatares[1], TRAMOS.desplazar);
+    videos.forEach(preparar);
+    raiz.remove('iniciado', 'carga', 'menu', 'con-campana', 'tocada', 'ver-avatar', 'ver-pago', 'ver-final');
+    clearTimeout(cierre);
+    cierre = 0;
+    capa.hidden = true;
+    capa.classList.remove('abierta');
+    $('zona-icono').disabled = false;
+    zonas();
+    ocultarEvento();
+    ocultarFinal();
+    Evento.reclamada = Evento.comprado = false;
+    Evento.saldo = 0;
+    pintarSaldo(0);
+    $('sin-saldo').hidden = true; $('saldo-pago').classList.remove('falta');
+    enfocar();
+    Evento.estado = 'inicio';
+  }
+
+  // iOS pausa los videos al bloquear la pantalla o cambiar de app.
+  const volver = () => { if (!document.hidden && !pausado && Evento.estado !== 'inicio') reanudar(); };
+  document.addEventListener('visibilitychange', volver);
+  window.addEventListener('pageshow', volver);
+
+  $('zona-icono').addEventListener('click', abrir);
+  $('zona-campana').addEventListener('click', abrirNotificaciones);
+  $('ver').addEventListener('click', verRegalo);
+  $('descartar').addEventListener('click', descartar);
+  $('regalo').addEventListener('click', abrirRegalo);
+  $('continuar').addEventListener('click', continuar);
+  $('zona-avatar').addEventListener('click', abrirAvatar);
+  $('zona-inicio').addEventListener('click', volverAlMenu);
+  $('zona-lista').addEventListener('click', () => irA('desplazar'));
+  $('zona-conjunto').addEventListener('click', () => irA('equipar'));
+  $('zona-pagar').addEventListener('click', () => irA('pagar'));
+  $('zona-quitar').addEventListener('click', () => irA('lista'));
+  $('zona-volver').addEventListener('click', () => Evento.estado === 'checkout' ? irA('equipado') : volverAlMenu());
+  $('zona-comprar').addEventListener('click', comprar);
+  escena.addEventListener('wheel', ev => { if (ev.deltaY > 0 && Evento.estado === 'marketplace') irA('desplazar'); }, { passive: true });
+
+  /* ---------- Zoom y posición ---------- */
+  const instalada = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  let pantalla = 0, W = 0, H = 0, cubrir = 1, zoomMin = 1, ajuste, perfil;
+
+  const limitar = (n, a, b) => Math.min(b, Math.max(a, n));
+  function leer() { try { return JSON.parse(localStorage.getItem(CLAVE)) || {}; } catch { return {}; } }
+  function guardar() {
+    try { localStorage.setItem(CLAVE, JSON.stringify({ ...leer(), [perfil]: ajuste })); } catch {}
+  }
+
+  // x/y van de 0 a 1: 0 alinea arriba/izquierda y 1 abajo/derecha.
+  // En teléfono se parte de arriba para que la campanita nunca quede recortada.
+  const inicial = () => ({ zoom: W / H > 0.75 ? zoomMin : 1, x: 0.5, y: 0 });
+
+  function medir() {
+    // Instalada en iOS, innerHeight puede descontar la barra de estado.
+    const vertical = innerHeight > innerWidth;
+    const alto = instalada && vertical && navigator.standalone ? Math.max(innerHeight, screen.height) : innerHeight;
+    vista.style.height = alto + 'px';
+    // La escala usa la pantalla completa: la franja del aviso no encoge el video.
+    W = vista.clientWidth; H = alto - $('aviso').offsetHeight;
+    cubrir = Math.max(W / ANCHO, alto / ALTO);
+    zoomMin = Math.min(W / ANCHO, H / ALTO) / cubrir;
+    // El evento se mide según el teléfono, no según una ventana de PC más ancha.
+    pantalla = W / H > 0.75 ? H * ANCHO / ALTO : W;
+    $('marco').style.setProperty('--pantalla', pantalla + 'px');
+    $('marco').style.setProperty('--u', limitar(Math.min(pantalla / 392, H * .4 / 250), .6, 1.3) + 'px');
+    perfil = (instalada ? 'app' : 'navegador') + (vertical ? '-vertical' : '-horizontal');
+    const g = leer()[perfil];
+    ajuste = g && [g.zoom, g.x, g.y].every(Number.isFinite) ? { zoom: g.zoom, x: g.x, y: g.y } : inicial();
+    pintar();
+    if (foco.length) enfocar(...foco);
+  }
+
+  // Si la pantalla es más baja que el video (Safari con barras), desliza lo justo
+  // para que el control indicado (px de la grabación) quede a la vista. No se guarda.
+  let foco = [], finDeslizar = 0;
+  function enfocar(...zona) {
+    foco = zona;
+    const g = leer()[perfil], e = cubrir * ajuste.zoom, sobra = H - ALTO * e;
+    let y = g && Number.isFinite(g.y) ? g.y : inicial().y;
+    if (zona.length && sobra < -1) {
+      let arriba = sobra * y;
+      arriba = Math.min(arriba, H - 8 - zona[1] * e);
+      arriba = Math.max(arriba, 8 - zona[0] * e);
+      y = arriba / sobra;
+    }
+    ajuste.y = y;
+    clearTimeout(finDeslizar);
+    escena.classList.add('deslizar');
+    finDeslizar = setTimeout(() => escena.classList.remove('deslizar'), 320);
+    pintar();
+  }
+
+  function pintar() {
+    ajuste.zoom = limitar(ajuste.zoom, zoomMin, ZOOM_MAX);
+    ajuste.x = limitar(ajuste.x, 0, 1);
+    ajuste.y = limitar(ajuste.y, 0, 1);
+    const e = cubrir * ajuste.zoom, w = ANCHO * e, h = ALTO * e;
+    const px = n => Math.round(n * devicePixelRatio) / devicePixelRatio + 'px';
+    escena.style.setProperty('--px', e + 'px');
+    // Los lados se redondean hacia afuera: nunca queda una línea del fondo a la vista.
+    const izq = (W - w) * ajuste.x, dpr = devicePixelRatio;
+    const a = Math.floor(izq * dpr + .01) / dpr, b = Math.ceil((izq + w) * dpr - .01) / dpr;
+    escena.style.left = a + 'px'; escena.style.width = b - a + 'px';
+    escena.style.height = px(h); escena.style.top = px((H - h) * ajuste.y);
+    // Ubicación de la captura de referencia: márgenes laterales de 10 pt y borde inferior
+    // a la altura del indicador de saldo. El PNG trae 216 px transparentes arriba.
+    $('cartel').style.top = px(Math.max(8, (H - h) * ajuste.y + 159 * e) - 216 / 2172 * .9986 * pantalla);
+
+    $('a-zoom').min = zoomMin; $('a-zoom').max = ZOOM_MAX;
+    $('a-zoom').value = ajuste.zoom; $('a-x').value = ajuste.x; $('a-y').value = ajuste.y;
+    $('o-zoom').value = Math.round(ajuste.zoom * 100) + '%';
+    $('o-x').value = Math.round(ajuste.x * 100) + '%';
+    $('o-y').value = Math.round(ajuste.y * 100) + '%';
+    $('a-x').disabled = Math.abs(W - w) < 1;
+    $('a-y').disabled = Math.abs(H - h) < 1;
+  }
+
+  for (const [id, campo] of [['a-zoom', 'zoom'], ['a-x', 'x'], ['a-y', 'y']]) {
+    $(id).addEventListener('input', ev => { ajuste[campo] = +ev.target.value; pintar(); guardar(); });
+  }
+
+  // Gesto con dos dedos: amplía y desplaza manteniendo el punto tocado bajo los dedos.
+  const dedos = new Map();
+  let gesto = null, huboGesto = false, arrastre = null;
+  const dato = () => {
+    const [a, b] = [...dedos.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  const enPanel = ev => panel.contains(ev.target) || $('aviso').contains(ev.target);
+
+  vista.addEventListener('pointerdown', ev => {
+    if (enPanel(ev) || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+    if (arrastre && arrastre.gira) return;      // otro dedo no interrumpe el giro
+    if (!dedos.size) huboGesto = false;
+    dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    arrastre = dedos.size === 1 && !raiz.contains('con-evento')
+      ? { x: ev.clientX, y: ev.clientY, ax: ajuste.x, ay: ajuste.y, giro: angulo } : null;
+    if (arrastre && Evento.estado === 'final') {
+      const r = escena.getBoundingClientRect(), y = (ev.clientY - r.top) / r.height * ALTO;
+      arrastre.personaje = y > 300 && y < 1140;
+    }
+    if (dedos.size === 2) {
+      huboGesto = true;
+      escena.classList.remove('deslizar');
+      const e = cubrir * ajuste.zoom, m = dato();
+      gesto = {
+        d: m.d, zoom: ajuste.zoom,
+        vx: (m.x - (W - ANCHO * e) * ajuste.x) / e,
+        vy: (m.y - (H - ALTO * e) * ajuste.y) / e
+      };
+    }
+  });
+  window.addEventListener('pointermove', ev => {
+    if (!dedos.has(ev.pointerId)) return;
+    if (ev.pointerType === 'mouse' && !ev.buttons) return soltar(ev);   // se soltó fuera de la ventana
+    dedos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (arrastre && dedos.size === 1) return arrastrar(ev);
+    if (!gesto || dedos.size !== 2) return;
+    const m = dato();
+    ajuste.zoom = limitar(gesto.zoom * m.d / gesto.d, zoomMin, ZOOM_MAX);
+    const e = cubrir * ajuste.zoom, rx = W - ANCHO * e, ry = H - ALTO * e;
+    if (Math.abs(rx) > 1) ajuste.x = (m.x - gesto.vx * e) / rx;
+    if (Math.abs(ry) > 1) ajuste.y = (m.y - gesto.vy * e) / ry;
+    pintar();
+  });
+  // Un dedo: en el Marketplace desliza la lista; en el resto mueve el video si no cabe entero.
+  function arrastrar(ev) {
+    const dx = ev.clientX - arrastre.x, dy = ev.clientY - arrastre.y;
+    if (!arrastre.activo && Math.hypot(dx, dy) < 10) return;
+    huboGesto = true;
+    if (Evento.estado === 'marketplace' && -dy > Math.abs(dx)) {
+      arrastre = null;
+      return irA('desplazar');
+    }
+    // Un gesto que empieza sobre el personaje solo lo gira: nunca desplaza el video.
+    if (arrastre.personaje && !arrastre.gira) {
+      if (Math.abs(dx) <= Math.abs(dy)) return;
+      arrastre.activo = arrastre.gira = true;
+      try { escena.setPointerCapture(ev.pointerId); } catch {}
+      arrastre.x = ev.clientX;      // empieza a girar desde aquí, sin salto
+      return;
+    }
+    arrastre.activo = true;
+    // Un 65 % del ancho recorre todo el giro; cada sentido lleva hacia un lado.
+    if (arrastre.gira) return girar(arrastre.giro - dx / (pantalla * .65));
+    const e = cubrir * ajuste.zoom, rx = W - ANCHO * e, ry = H - ALTO * e;
+    if (rx >= -1 && ry >= -1) return;           // cabe entero: no hay nada que mover
+    escena.classList.remove('deslizar');
+    if (rx < -1) ajuste.x = arrastre.ax + dx / rx;
+    if (ry < -1) ajuste.y = arrastre.ay + dy / ry;
+    pintar();
+  }
+  const soltar = ev => {
+    arrastre = null;
+    if (!dedos.delete(ev.pointerId)) return;
+    if (gesto) { gesto = null; guardar(); }
+  };
+  window.addEventListener('pointerup', soltar);
+  window.addEventListener('pointercancel', soltar);
+  // Un pellizco que termina sobre una zona no debe contar como toque.
+  for (const zona of [escena, evento]) zona.addEventListener('click', ev => {
+    if (huboGesto && ev.detail) { ev.stopPropagation(); ev.preventDefault(); }
+  }, true);
+  // Evita el zoom propio de Safari.
+  for (const g of ['gesturestart', 'gesturechange', 'contextmenu']) {
+    document.addEventListener(g, ev => ev.preventDefault(), { passive: false });
+  }
+
+  const verPanel = ver => { panel.hidden = !ver; };
+  $('aviso').addEventListener('click', () => verPanel(true));
+  $('listo').addEventListener('click', () => verPanel(false));
+  $('restablecer').addEventListener('click', () => { ajuste = inicial(); pintar(); guardar(); });
+  $('reiniciar').addEventListener('click', () => { verPanel(false); reiniciar(); });
+
+  window.addEventListener('resize', medir);
+  window.addEventListener('orientationchange', () => setTimeout(medir, 250));
+  medir();
+})();
+</script>
+</body>
+</html>
