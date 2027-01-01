@@ -487,10 +487,20 @@
     v.src = locales.get(url) || url;
   }
 
+  // De a uno y nunca durante una transición: preparar varios a la vez frena al que se ve.
+  const listo = v => new Promise(s => {
+    if (v.readyState > 2) return s();
+    for (const e of ['canplay', 'error']) v.addEventListener(e, s, { once: true });
+    setTimeout(s, 3000);
+  });
+  const sinTransicion = async () => { while (transicion) await new Promise(s => setTimeout(s, 100)); };
+
   (async () => {
+    await 0;
     for (const url of new Set(videos.map(v => v.dataset.src))) {
       const suyos = videos.filter(v => v.dataset.src === url);
       if (suyos.every(v => v.getAttribute('src'))) continue;
+      await sinTransicion();
       descarga = { url, control: new AbortController() };
       try {
         const r = await fetch(url, { signal: descarga.control.signal });
@@ -498,7 +508,11 @@
         locales.set(url, URL.createObjectURL(new Blob([await r.blob()], { type: 'video/mp4' })));
       } catch {}
       descarga = null;
-      suyos.forEach(asegurar);
+      for (const v of suyos) {
+        await sinTransicion();
+        asegurar(v);
+        await listo(v);
+      }
       // Si la apertura se está leyendo directo, no le quita conexión.
       if (entrante && !locales.has(url)) await new Promise(s => { entrante.addEventListener('canplaythrough', s, { once: true }); setTimeout(s, 8000); });
     }
