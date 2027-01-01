@@ -321,13 +321,13 @@
   <div id="fondo"></div>
 
   <div id="escena">
-    <video id="intro" data-src="media/intro-limpio.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="bucleA" data-src="media/bucle-limpio.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="bucleB" data-src="media/bucle-limpio.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="intro" data-src="media/intro-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="bucleA" data-src="media/bucle-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="bucleB" data-src="media/bucle-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
     <video id="notificaciones" data-src="media/paso-avisos.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="entrar" data-src="media/paso-entrar.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="desplazar" data-src="media/paso-desplazar.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
-    <video id="equipar" data-src="media/paso-equipar.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="entrar" data-src="media/paso-entrar-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="desplazar" data-src="media/paso-desplazar-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
+    <video id="equipar" data-src="media/paso-equipar-web.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
     <video id="pagar" data-src="media/paso-pagar.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
     <video id="final" data-src="media/giro-limpio.mp4" muted playsinline webkit-playsinline preload="none" disablepictureinpicture disableremoteplayback tabindex="-1" aria-hidden="true"></video>
     <img id="inicio" class="fija visible" src="media/inicio-limpio.jpg" alt="Pantalla de inicio de un iPhone con el icono de Roblox" draggable="false">
@@ -482,7 +482,8 @@
   function asegurar(v) {
     if (v.getAttribute('src')) return;
     const url = v.dataset.src;
-    if (!locales.has(url) && descarga && descarga.url === url) descarga.control.abort();
+    // Lo que se tocó se lleva toda la conexión: la descarga en curso se retoma después.
+    if (!locales.has(url) && descarga) descarga.control.abort();
     v.preload = 'auto';
     v.src = locales.get(url) || url;
   }
@@ -497,24 +498,31 @@
 
   (async () => {
     await 0;
-    for (const url of new Set(videos.map(v => v.dataset.src))) {
-      const suyos = videos.filter(v => v.dataset.src === url);
-      if (suyos.every(v => v.getAttribute('src'))) continue;
+    // Primero lo que puede tocarse antes.
+    const orden = [intro, notificaciones, $('entrar'), bucles[0], ...videos];
+    const cola = [...new Set(orden.map(v => v.dataset.src))], intentos = new Map();
+    while (cola.length) {
       await sinTransicion();
-      descarga = { url, control: new AbortController() };
+      const url = cola.shift(), suyos = videos.filter(v => v.dataset.src === url);
+      if (suyos.every(v => v.getAttribute('src'))) continue;
+      const control = new AbortController();
+      descarga = { url, control };
       try {
-        const r = await fetch(url, { signal: descarga.control.signal });
+        const r = await fetch(url, { signal: control.signal });
         if (!r.ok) throw 0;
         locales.set(url, URL.createObjectURL(new Blob([await r.blob()], { type: 'video/mp4' })));
       } catch {}
       descarga = null;
+      if (!locales.has(url)) {
+        if (control.signal.aborted) { cola.unshift(url); continue; }
+        intentos.set(url, (intentos.get(url) || 0) + 1);
+        if (intentos.get(url) < 3) { cola.push(url); await new Promise(s => setTimeout(s, 1000)); continue; }
+      }
       for (const v of suyos) {
         await sinTransicion();
         asegurar(v);
         await listo(v);
       }
-      // Si la apertura se está leyendo directo, no le quita conexión.
-      if (entrante && !locales.has(url)) await new Promise(s => { entrante.addEventListener('canplaythrough', s, { once: true }); setTimeout(s, 8000); });
     }
   })();
 
